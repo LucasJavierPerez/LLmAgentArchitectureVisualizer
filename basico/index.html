@@ -1,0 +1,3710 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitectura de Sistemas de IA · Las 5 Capas y MCP</title>
+<meta name="description" content="Visualización técnica interactiva de las 5 capas deterministas de ingeniería que rodean a un LLM pasivo para habilitar RAG, memoria y ejecución real mediante MCP (Model Context Protocol).">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='36%25' cy='32%25' r='68%25'%3E%3Cstop offset='0%25' stop-color='%236ee7b7'/%3E%3Cstop offset='48%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%230b1329'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='url(%23g)' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23a7f3d0' stroke-width='1.6' stroke-dasharray='4 3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23ecfeff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-void: #0b0f17;
+  --bg-deep: #0e1628;
+  --bg-panel: #10192d;
+  --bg-panel-2: #14213b;
+  --bg-elev: #19294a;
+  --border: rgba(125, 169, 255, 0.16);
+  --border-strong: rgba(125, 169, 255, 0.34);
+  --text: #eaf1ff;
+  --text-soft: #9bb1d6;
+  --text-muted: #6981ad;
+
+  --blue-glow: #3b82f6;
+  --blue-bright: #60a5fa;
+  --cyan: #38bdf8;
+  --green: #34d399;
+  --amber: #f59e0b;
+  --violet: #a78bfa;
+  --rose: #fb7185;
+
+  --ease-bubble: cubic-bezier(0.32, 0.94, 0.6, 1);
+  --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --font-sans: 'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--bg-void);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 75% 60% at 28% 32%, rgba(30, 64, 145, 0.28) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 55% at 78% 72%, rgba(18, 48, 112, 0.22) 0%, transparent 65%),
+    linear-gradient(160deg, #090d16 0%, #0b1120 48%, #0c1428 100%);
+  overflow-x: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* ---------- Shell Layout ---------- */
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 760px;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 14px 18px 18px;
+  gap: 14px;
+}
+
+/* ---------- Top Bar ---------- */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(18, 30, 56, 0.92) 0%, rgba(13, 21, 39, 0.94) 100%);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 36px rgba(3, 8, 20, 0.55);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+}
+
+.brand-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.brand-thesis {
+  margin: 2px 0 0;
+  font-size: 0.81rem;
+  color: var(--text-soft);
+  max-width: 66ch;
+  line-height: 1.35;
+}
+
+.brand-thesis strong {
+  color: #cfe3ff;
+  font-weight: 600;
+}
+
+/* ---------- Topbar Controls, View Switcher & Mode Selector Pills ---------- */
+.topbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: #0b0f17;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 4px 18px rgba(2, 6, 18, 0.55), inset 0 1px 0 rgba(125, 211, 252, 0.1);
+}
+
+.view-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 280ms var(--ease-bubble), background-color 220ms var(--ease-std), color 220ms, border-color 220ms, box-shadow 220ms;
+}
+
+a.view-pill:hover {
+  color: var(--text);
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.34);
+  transform: translateY(-1px);
+}
+
+.view-pill:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.view-pill.is-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.48), rgba(14, 165, 233, 0.42));
+  border-color: rgba(56, 189, 248, 0.68);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: default;
+}
+
+.mode-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(8, 13, 25, 0.85);
+  border: 1px solid var(--border);
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 8px 15px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.1;
+  transition: transform 280ms var(--ease-bubble), background-color 220ms var(--ease-std), color 220ms, border-color 220ms, box-shadow 220ms;
+}
+
+.mode-btn:hover {
+  color: var(--text);
+  background: rgba(59, 130, 246, 0.12);
+  transform: translateY(-1px);
+}
+
+.mode-btn .mode-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(125, 169, 255, 0.14);
+  color: var(--blue-bright);
+}
+
+.mode-btn.is-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.42), rgba(14, 116, 144, 0.38));
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #f8fbff;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.mode-btn.is-active .mode-num {
+  background: var(--cyan);
+  color: #061121;
+}
+
+/* ---------- Main Two-Column Grid ---------- */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(360px, 0.9fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+/* ---------- Left Column: Graph Stage ---------- */
+.stage-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto auto;
+  min-width: 0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(13, 22, 42, 0.94) 0%, rgba(10, 16, 30, 0.98) 100%);
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 48px rgba(2, 6, 18, 0.6);
+  overflow: hidden;
+  min-height: 620px;
+}
+
+.stage-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(16, 26, 48, 0.65);
+}
+
+.scenario-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.scenario-badge {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--cyan);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.scenario-desc {
+  font-size: 0.84rem;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-hint {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* ---------- SVG Canvas Container ---------- */
+.svg-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px 4px;
+  background:
+    radial-gradient(circle at 49% 50%, rgba(37, 99, 235, 0.16) 0%, rgba(15, 29, 58, 0.08) 42%, transparent 72%);
+  overflow: hidden;
+}
+
+#arch-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 600px;
+  display: block;
+  user-select: none;
+}
+
+/* SVG Node & Edge Styling */
+.orbit-ring {
+  fill: none;
+  stroke: rgba(96, 165, 250, 0.11);
+  stroke-dasharray: 4 7;
+}
+
+.orbit-ring.outer {
+  stroke: rgba(96, 165, 250, 0.08);
+  stroke-dasharray: 2 8;
+}
+
+.graph-synapse-base {
+  fill: none;
+  stroke: rgba(96, 165, 250, 0.16);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  transition: opacity 320ms var(--ease-std), stroke 320ms;
+}
+
+.graph-synapse-base.is-dimmed {
+  opacity: 0.18;
+}
+
+.flow-edge {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity 280ms var(--ease-std), stroke-width 280ms var(--ease-std);
+  opacity: 0.22;
+}
+
+.flow-edge.is-inactive {
+  opacity: 0.04;
+}
+
+.flow-edge.is-visited {
+  opacity: 0.45;
+}
+
+.flow-edge.is-active {
+  opacity: 0.98;
+}
+
+.flow-edge.type-input { stroke: var(--cyan); }
+.flow-edge.type-output { stroke: var(--green); }
+.flow-edge.type-mcp {
+  stroke: var(--amber);
+  stroke-dasharray: 9 5;
+}
+.flow-edge.type-telemetry {
+  stroke: var(--violet);
+  stroke-dasharray: 3 5;
+}
+
+.flow-edge-glow {
+  fill: none;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 280ms var(--ease-std);
+  pointer-events: none;
+}
+
+.flow-edge-glow.is-active {
+  opacity: 0.38;
+}
+
+.flow-edge-glow.type-input { stroke: var(--cyan); }
+.flow-edge-glow.type-output { stroke: var(--green); }
+.flow-edge-glow.type-mcp { stroke: var(--amber); }
+.flow-edge-glow.type-telemetry { stroke: var(--violet); }
+
+.node-group {
+  cursor: pointer;
+  transition: opacity 320ms var(--ease-std);
+}
+
+.node-group .node-inner {
+  transition: transform 340ms var(--ease-bubble);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.node-group:hover .node-inner {
+  transform: scale(1.055);
+}
+
+.node-group.is-dimmed {
+  opacity: 0.26;
+}
+
+.node-group.is-dimmed:hover {
+  opacity: 0.58;
+}
+
+.node-halo {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-std);
+  pointer-events: none;
+}
+
+.node-group.is-active .node-halo {
+  opacity: 0.95;
+}
+
+.node-group.is-selected .node-select-ring {
+  opacity: 1;
+}
+
+.node-select-ring {
+  fill: none;
+  stroke: #e0f2fe;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  opacity: 0;
+  transition: opacity 220ms;
+  pointer-events: none;
+}
+
+.bubble-pill-bg {
+  fill: rgba(11, 19, 36, 0.92);
+  stroke: rgba(125, 169, 255, 0.28);
+  stroke-width: 1;
+  transition: stroke 240ms, fill 240ms;
+}
+
+.node-group.is-active .bubble-pill-bg {
+  fill: rgba(16, 31, 61, 0.98);
+  stroke: rgba(56, 189, 248, 0.78);
+}
+
+.node-group.node-mcp.is-active .bubble-pill-bg {
+  stroke: rgba(245, 158, 11, 0.85);
+}
+
+.node-group.node-core.is-active .bubble-pill-bg {
+  stroke: rgba(52, 211, 153, 0.82);
+}
+
+.bubble-pill-title {
+  fill: #eef5ff;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.bubble-pill-sub {
+  fill: #8da9d4;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+.node-layer-tag {
+  fill: #a5c6fa;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-anchor: middle;
+}
+
+.node-core-tag {
+  fill: #d8e9ff;
+  font-family: var(--font-mono);
+  font-size: 8.6px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-anchor: middle;
+}
+
+/* Subtle floating bob for outer neuron bubbles */
+@keyframes float-a {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes float-b {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(4px); }
+}
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 0.65; }
+  100% { transform: scale(1.26); opacity: 0; }
+}
+
+.node-float-a { animation: float-a 6.2s ease-in-out infinite; }
+.node-float-b { animation: float-b 7.1s ease-in-out infinite; }
+.node-float-c { animation: float-a 5.6s ease-in-out infinite 1.2s; }
+
+.active-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-ring 1.7s var(--ease-std) infinite;
+  pointer-events: none;
+}
+
+/* ---------- Step Narrative Strip ---------- */
+.step-strip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: rgba(14, 24, 45, 0.88);
+}
+
+.step-strip-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.step-strip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-counter-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+.step-flow-tag {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.step-flow-tag.input { background: rgba(56, 189, 248, 0.14); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.35); }
+.step-flow-tag.output { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+.step-flow-tag.mcp { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+.step-flow-tag.telemetry { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.4); }
+
+.step-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f3f8ff;
+}
+
+.step-desc {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--text-soft);
+  line-height: 1.42;
+}
+
+/* ---------- Controls & Legend Footer ---------- */
+.stage-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 16px 13px;
+  border-top: 1px solid var(--border);
+  background: rgba(10, 17, 32, 0.96);
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(22, 37, 68, 0.85);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: transform 240ms var(--ease-bubble), background-color 180ms, border-color 180ms;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  transform: scale(1.035);
+  background: rgba(34, 57, 102, 0.95);
+  border-color: rgba(96, 165, 250, 0.6);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.primary {
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
+  min-width: 108px;
+}
+
+.ctrl-btn.primary:hover {
+  background: linear-gradient(135deg, #3b82f6, #0ea5e9);
+}
+
+.speed-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(13, 21, 39, 0.95);
+  border: 1px solid var(--border);
+}
+
+.speed-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  transition: background-color 180ms, color 180ms;
+}
+
+.speed-btn:hover { color: var(--text); }
+.speed-btn.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  color: var(--cyan);
+}
+
+.timeline-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.timeline-dot {
+  width: 22px;
+  height: 6px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(125, 169, 255, 0.18);
+  transition: background-color 200ms, transform 200ms var(--ease-bubble), width 200ms;
+}
+
+.timeline-dot:hover {
+  background: rgba(125, 169, 255, 0.45);
+  transform: scaleY(1.3);
+}
+
+.timeline-dot.is-done {
+  background: rgba(56, 189, 248, 0.5);
+}
+
+.timeline-dot.is-current {
+  width: 32px;
+  background: var(--cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+
+.timeline-dot.is-mcp.is-current {
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+}
+
+.timeline-dot.is-output.is-current {
+  background: var(--green);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+}
+
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(125, 169, 255, 0.09);
+  font-size: 0.74rem;
+  color: var(--text-soft);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend-swatch {
+  width: 22px;
+  height: 0;
+  border-top: 2.5px solid var(--cyan);
+}
+
+.legend-swatch.output { border-color: var(--green); }
+.legend-swatch.mcp { border-color: var(--amber); border-top-style: dashed; }
+.legend-swatch.telemetry { border-color: var(--violet); border-top-style: dotted; border-top-width: 3px; }
+
+/* ---------- Right Column: Engineering Inspector ---------- */
+.inspector-col {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 14px;
+  min-height: 0;
+}
+
+.panel {
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(16, 26, 48, 0.94) 0%, rgba(11, 18, 34, 0.97) 100%);
+  border: 1px solid var(--border);
+  box-shadow: 0 14px 40px rgba(2, 6, 18, 0.55);
+  overflow: hidden;
+}
+
+/* ---------- Metrics Panel ---------- */
+.metrics-panel {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.model-state-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: rgba(9, 15, 29, 0.85);
+  transition: border-color 240ms, background-color 240ms;
+}
+
+.model-state-banner.state-passive {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 48, 46, 0.34);
+}
+
+.model-state-banner.state-deterministic {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(15, 39, 72, 0.45);
+}
+
+.model-state-banner.state-mcp {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(66, 41, 12, 0.38);
+}
+
+.state-indicator {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.state-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+  flex: none;
+}
+
+.model-state-banner.state-passive .state-led {
+  background: var(--green);
+  box-shadow: 0 0 12px var(--green);
+}
+
+.model-state-banner.state-mcp .state-led {
+  background: var(--amber);
+  box-shadow: 0 0 12px var(--amber);
+}
+
+.state-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #f4f8ff;
+}
+
+.state-sub {
+  font-size: 0.74rem;
+  color: var(--text-soft);
+  margin-top: 1px;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.metric-box {
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(9, 15, 28, 0.76);
+  border: 1px solid rgba(125, 169, 255, 0.12);
+}
+
+.metric-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.metric-val {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: #eef5ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-sub {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-soft);
+}
+
+.bar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--text-soft);
+}
+
+.bar-head strong {
+  color: #eef5ff;
+  font-weight: 600;
+}
+
+.kv-track {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(8, 13, 25, 0.95);
+  border: 1px solid rgba(125, 169, 255, 0.16);
+  overflow: hidden;
+  display: flex;
+}
+
+.kv-seg-cached {
+  height: 100%;
+  background: linear-gradient(90deg, #1d4ed8, #3b82f6);
+  transition: width 360ms var(--ease-bubble);
+}
+
+.kv-seg-new {
+  height: 100%;
+  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  transition: width 360ms var(--ease-bubble);
+}
+
+.kv-seg-gen {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #34d399);
+  transition: width 360ms var(--ease-bubble);
+}
+
+.lat-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(8, 13, 25, 0.95);
+  border: 1px solid rgba(125, 169, 255, 0.14);
+  overflow: hidden;
+  display: flex;
+}
+
+.lat-llm {
+  height: 100%;
+  background: var(--green);
+  transition: width 320ms var(--ease-std);
+}
+
+.lat-sys {
+  height: 100%;
+  background: var(--amber);
+  transition: width 320ms var(--ease-std);
+}
+
+.kv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.kv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dot-sm {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* ---------- Inspector Tabs + Code/Node Body ---------- */
+.inspector-main {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 360px;
+}
+
+.inspector-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 22, 42, 0.85);
+}
+
+.tab-group {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(8, 13, 25, 0.88);
+  border: 1px solid var(--border);
+}
+
+.tab-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: background-color 180ms, color 180ms;
+}
+
+.tab-btn.is-active {
+  background: rgba(59, 130, 246, 0.25);
+  color: #f3f8ff;
+}
+
+.payload-format-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--cyan);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.inspector-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 500px;
+}
+
+.inspector-body[hidden] {
+  display: none;
+}
+
+.payload-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.payload-route {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: #cfe3ff;
+  font-weight: 600;
+}
+
+.payload-note {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(20, 34, 62, 0.62);
+  border-left: 3px solid var(--cyan);
+}
+
+.payload-note.tone-green { border-left-color: var(--green); }
+.payload-note.tone-amber { border-left-color: var(--amber); }
+.payload-note.tone-violet { border-left-color: var(--violet); }
+
+.code-block {
+  margin: 0;
+  padding: 13px 14px;
+  border-radius: 13px;
+  background: #070c16;
+  border: 1px solid rgba(125, 169, 255, 0.18);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.56;
+  color: #d8e7ff;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Syntax colors inside code block */
+.tok-key { color: #7dd3fc; }
+.tok-str { color: #86efac; }
+.tok-num { color: #fcd34d; }
+.tok-bool { color: #c4b5fd; }
+.tok-comm { color: #64748b; }
+.tok-tag { color: #fb923c; font-weight: 600; }
+
+/* Logits micro-chart inside payload view */
+.logits-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 14, 27, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.logits-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--green);
+}
+
+.logit-row {
+  display: grid;
+  grid-template-columns: 112px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.logit-tok {
+  color: #e6f2ff;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.25);
+  padding: 2px 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logit-bar-bg {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(125, 169, 255, 0.12);
+  overflow: hidden;
+}
+
+.logit-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.logit-bar-fill.masked {
+  background: #475569;
+}
+
+.logit-prob {
+  text-align: right;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Node Detail View ---------- */
+.node-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.node-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #f4f8ff;
+}
+
+.node-nature-pill {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.node-nature-pill.det {
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--cyan);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.node-nature-pill.passive {
+  background: rgba(52, 211, 153, 0.15);
+  color: var(--green);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.node-nature-pill.ext {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.node-summary {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.node-section-title {
+  margin: 4px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.comp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+
+.comp-list li {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(9, 15, 29, 0.8);
+  border: 1px solid rgba(125, 169, 255, 0.13);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #d6e5ff;
+}
+
+.comp-list li strong {
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.node-io-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.io-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(8, 14, 27, 0.84);
+  border: 1px solid rgba(125, 169, 255, 0.13);
+  font-size: 0.76rem;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+.io-box b {
+  display: block;
+  margin-bottom: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  text-transform: uppercase;
+  color: var(--blue-bright);
+}
+
+.node-myth {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(251, 113, 133, 0.08);
+  border: 1px solid rgba(251, 113, 133, 0.25);
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: #fecdd3;
+}
+
+.node-myth strong {
+  color: #fda4af;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 3px;
+}
+
+/* Custom scrollbar */
+.inspector-body::-webkit-scrollbar,
+.code-block::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.inspector-body::-webkit-scrollbar-thumb,
+.code-block::-webkit-scrollbar-thumb {
+  background: rgba(125, 169, 255, 0.25);
+  border-radius: 999px;
+}
+.inspector-body::-webkit-scrollbar-track,
+.code-block::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 1140px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .stage-card {
+    min-height: 540px;
+  }
+  .inspector-body {
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .app { padding: 10px; }
+  .metrics-grid { grid-template-columns: 1fr; }
+  .node-io-grid { grid-template-columns: 1fr; }
+  .scenario-desc { white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Header & Scenario Selector -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-eyebrow">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Observabilidad de Arquitectura IA · 5 Capas + MCP</span>
+      </div>
+      <h1>Anatomía de un Sistema de IA en Producción</h1>
+      <p class="brand-thesis">
+        El LLM es una <strong>función matemática pasiva con pesos congelados</strong> que solo predice probabilidades de tokens. Memoria, razonamiento iterativo y ejecución real viven en las <strong>5 capas deterministas</strong> que lo rodean.
+      </p>
+    </div>
+
+    <div class="topbar-controls">
+      <nav class="view-switcher" aria-label="Cambiar vista del visualizador">
+        <a class="view-pill" id="link-switch-3d" href="../" title="Cambiar a la vista Universo 3D conservando el escenario actual">✦ Universo 3D</a>
+        <span class="view-pill is-active" aria-current="page">◈ Grafo 2D</span>
+      </nav>
+
+      <nav class="mode-selector" aria-label="Selector de escenarios arquitectónicos">
+        <button type="button" class="mode-btn" data-mode="pure">
+          <span class="mode-num">1</span>
+          <span>Modelo Puro</span>
+        </button>
+        <button type="button" class="mode-btn" data-mode="rag">
+          <span class="mode-num">2</span>
+          <span>Modelo + RAG</span>
+        </button>
+        <button type="button" class="mode-btn is-active" data-mode="agent">
+          <span class="mode-num">3</span>
+          <span>Agente + MCP</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Console Grid -->
+  <main class="workspace">
+    <!-- Left Column: Interactive Neural Graph Diagram -->
+    <section class="stage-card" aria-label="Diagrama arquitectónico interactivo">
+      <div class="stage-header">
+        <div class="scenario-summary">
+          <span class="scenario-badge" id="scenario-badge">Modo 3 · Agente + MCP</span>
+          <span class="scenario-desc" id="scenario-desc"></span>
+        </div>
+        <span class="stage-hint">Clic en cualquier burbuja para inspeccionar</span>
+      </div>
+
+      <div class="svg-wrap">
+        <svg id="arch-svg" viewBox="0 0 860 600" role="img" aria-label="Grafo interactivo de 5 capas de ingeniería rodeando el núcleo LLM pasivo y conectado a un servidor MCP">
+          <defs>
+            <!-- Ambient Deep Blue Radial Glow -->
+            <radialGradient id="core-aura" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+              <stop offset="48%" stop-color="#2563eb" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="#0b0f17" stop-opacity="0"/>
+            </radialGradient>
+
+            <radialGradient id="halo-cyan" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.52"/>
+              <stop offset="60%" stop-color="#2563eb" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#0b0f17" stop-opacity="0"/>
+            </radialGradient>
+
+            <radialGradient id="halo-green" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#34d399" stop-opacity="0.55"/>
+              <stop offset="60%" stop-color="#0ea5e9" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="#0b0f17" stop-opacity="0"/>
+            </radialGradient>
+
+            <radialGradient id="halo-amber" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.55"/>
+              <stop offset="60%" stop-color="#ea580c" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="#0b0f17" stop-opacity="0"/>
+            </radialGradient>
+
+            <radialGradient id="halo-violet" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.52"/>
+              <stop offset="60%" stop-color="#4f46e5" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#0b0f17" stop-opacity="0"/>
+            </radialGradient>
+
+            <!-- Translucent Dark-Blue Neuron Bubble Glass Fill -->
+            <radialGradient id="bubble-glass-blue" cx="32%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#29529c" stop-opacity="0.72"/>
+              <stop offset="48%" stop-color="#13254a" stop-opacity="0.88"/>
+              <stop offset="86%" stop-color="#0a1428" stop-opacity="0.96"/>
+              <stop offset="100%" stop-color="#1e40af" stop-opacity="0.92"/>
+            </radialGradient>
+
+            <radialGradient id="bubble-glass-core" cx="34%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.78"/>
+              <stop offset="45%" stop-color="#0d1b38" stop-opacity="0.92"/>
+              <stop offset="82%" stop-color="#070e1f" stop-opacity="0.98"/>
+              <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.75"/>
+            </radialGradient>
+
+            <radialGradient id="bubble-glass-mcp" cx="32%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#5c3a14" stop-opacity="0.74"/>
+              <stop offset="52%" stop-color="#211815" stop-opacity="0.92"/>
+              <stop offset="88%" stop-color="#120f14" stop-opacity="0.97"/>
+              <stop offset="100%" stop-color="#d97706" stop-opacity="0.85"/>
+            </radialGradient>
+
+            <radialGradient id="bubble-glass-user" cx="32%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#1e4b7a" stop-opacity="0.78"/>
+              <stop offset="55%" stop-color="#0f203b" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.75"/>
+            </radialGradient>
+
+            <!-- Fresnel Iridescent Rim Strokes -->
+            <linearGradient id="rim-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.92"/>
+              <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.65"/>
+              <stop offset="80%" stop-color="#6366f1" stop-opacity="0.72"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.95"/>
+            </linearGradient>
+
+            <linearGradient id="rim-core" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.95"/>
+              <stop offset="35%" stop-color="#38bdf8" stop-opacity="0.85"/>
+              <stop offset="70%" stop-color="#818cf8" stop-opacity="0.85"/>
+              <stop offset="100%" stop-color="#34d399" stop-opacity="0.95"/>
+            </linearGradient>
+
+            <linearGradient id="rim-mcp" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde68a" stop-opacity="0.95"/>
+              <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.85"/>
+              <stop offset="100%" stop-color="#fb923c" stop-opacity="0.92"/>
+            </linearGradient>
+
+            <!-- Specular bubble reflection -->
+            <linearGradient id="spec-sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.46"/>
+              <stop offset="55%" stop-color="#bae6fd" stop-opacity="0.1"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+
+            <!-- Glow filter for particles -->
+            <filter id="particle-glow" x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="3.2" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+
+            <!-- Arrow markers -->
+            <marker id="arrow-input" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arrow-output" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#34d399"/>
+            </marker>
+            <marker id="arrow-mcp" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#f59e0b"/>
+            </marker>
+            <marker id="arrow-telemetry" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a78bfa"/>
+            </marker>
+          </defs>
+
+          <!-- Background Layer: Subtle Stars, Orbits & Boundary Zone -->
+          <g id="svg-backdrop"></g>
+
+          <!-- Structural Radial Graph Connections (Center Neural Cloud <-> Bubbles) -->
+          <g id="svg-synapses"></g>
+
+          <!-- Active Protocol / Data Flow Curves -->
+          <g id="svg-edges"></g>
+
+          <!-- Animated Data Particles traveling along active edges -->
+          <g id="svg-particles"></g>
+
+          <!-- Interactive Neuron-Bubble Nodes -->
+          <g id="svg-nodes"></g>
+        </svg>
+      </div>
+
+      <!-- Current Step Narrative -->
+      <div class="step-strip">
+        <div class="step-strip-main">
+          <div class="step-strip-meta">
+            <span class="step-counter-pill" id="step-counter">Paso 1 / 14</span>
+            <span class="step-flow-tag input" id="step-flow-tag">Entrada / Contexto</span>
+          </div>
+          <h2 class="step-title" id="step-title">—</h2>
+          <p class="step-desc" id="step-desc">—</p>
+        </div>
+      </div>
+
+      <!-- Playback Controls + Timeline + Legend -->
+      <div class="stage-footer">
+        <div class="controls-row">
+          <div class="transport">
+            <button type="button" class="ctrl-btn primary" id="btn-play" aria-label="Reproducir o pausar simulación">
+              <span id="btn-play-icon">▶</span>
+              <span id="btn-play-label">Play</span>
+            </button>
+            <button type="button" class="ctrl-btn" id="btn-prev" title="Paso anterior (←)">← Anterior</button>
+            <button type="button" class="ctrl-btn" id="btn-next" title="Paso siguiente (→)">Siguiente →</button>
+            <button type="button" class="ctrl-btn" id="btn-reset" title="Reiniciar (R)">↺ Reiniciar</button>
+          </div>
+
+          <div class="speed-group" role="group" aria-label="Velocidad de reproducción">
+            <button type="button" class="speed-btn" data-speed="0.5">0.5x</button>
+            <button type="button" class="speed-btn is-active" data-speed="1">1x</button>
+            <button type="button" class="speed-btn" data-speed="2">2x</button>
+          </div>
+        </div>
+
+        <div class="timeline-dots" id="timeline-dots" aria-label="Línea de tiempo de pasos"></div>
+
+        <div class="legend-row" aria-label="Leyenda de flujos">
+          <span class="legend-item"><span class="legend-swatch"></span>Entrada / Contexto</span>
+          <span class="legend-item"><span class="legend-swatch output"></span>Salida / Logits y Tokens</span>
+          <span class="legend-item"><span class="legend-swatch mcp"></span>Agent Loop / MCP (JSON-RPC)</span>
+          <span class="legend-item"><span class="legend-swatch telemetry"></span>Guardrails y Telemetría</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Metrics + Live Payload / Node Inspector -->
+    <aside class="inspector-col" aria-label="Inspector técnico y métricas en tiempo real">
+      <!-- Real-Time Metrics Panel -->
+      <section class="panel metrics-panel">
+        <div class="panel-kicker">
+          <span>Telemetría en Tiempo Real</span>
+          <span id="metrics-mode-tag">AGENT_LOOP + MCP</span>
+        </div>
+
+        <div class="model-state-banner state-deterministic" id="model-state-banner">
+          <div class="state-indicator">
+            <span class="state-led" aria-hidden="true"></span>
+            <div>
+              <div class="state-title" id="model-state-title">EJECUCIÓN DETERMINISTA (código externo)</div>
+              <div class="state-sub" id="model-state-sub">El núcleo LLM está inactivo; las capas de software preparan el estado.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">Agent Loop</div>
+            <div class="metric-val" id="m-iter">1 / 2</div>
+            <div class="metric-sub" id="m-iter-sub">Vuelta activa</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Contexto / KV</div>
+            <div class="metric-val" id="m-tokens">0 tok</div>
+            <div class="metric-sub" id="m-tokens-sub">de 8,192 max</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Latencia Total</div>
+            <div class="metric-val" id="m-latency">0 ms</div>
+            <div class="metric-sub" id="m-latency-sub">LLM 0 · Sys 0</div>
+          </div>
+        </div>
+
+        <!-- KV Cache Progress Bar -->
+        <div class="bar-block">
+          <div class="bar-head">
+            <span>Ventana de Contexto &amp; KV Cache (VRAM)</span>
+            <strong id="kv-ratio">0% · 0 MB</strong>
+          </div>
+          <div class="kv-track" aria-label="Uso de KV Cache">
+            <div class="kv-seg-cached" id="kv-cached" style="width: 0%"></div>
+            <div class="kv-seg-new" id="kv-new" style="width: 0%"></div>
+            <div class="kv-seg-gen" id="kv-gen" style="width: 0%"></div>
+          </div>
+          <div class="kv-legend">
+            <span><i class="dot-sm" style="background:#3b82f6"></i>Prefix Cache (reutilizado)</span>
+            <span><i class="dot-sm" style="background:#38bdf8"></i>Prefill nuevo</span>
+            <span><i class="dot-sm" style="background:#34d399"></i>Tokens generados</span>
+          </div>
+        </div>
+
+        <!-- Latency Breakdown Bar -->
+        <div class="bar-block">
+          <div class="bar-head">
+            <span>Desglose de Latencia: Cómputo LLM vs. Software / MCP</span>
+            <strong id="lat-split">0% / 0%</strong>
+          </div>
+          <div class="lat-track">
+            <div class="lat-llm" id="lat-llm-bar" style="width: 0%"></div>
+            <div class="lat-sys" id="lat-sys-bar" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Payload & Node Architecture Inspector -->
+      <section class="panel inspector-main">
+        <div class="inspector-tabs">
+          <div class="tab-group" role="tablist">
+            <button type="button" class="tab-btn is-active" id="tab-payload" role="tab" aria-selected="true">Payload en Vivo</button>
+            <button type="button" class="tab-btn" id="tab-node" role="tab" aria-selected="false">Nodo Inspeccionado</button>
+          </div>
+          <span class="payload-format-tag" id="payload-format-tag">TEXT / UTF-8</span>
+        </div>
+
+        <!-- Tab 1: Live Payload -->
+        <div class="inspector-body" id="view-payload">
+          <div class="payload-meta-row">
+            <span class="payload-route" id="payload-route">Usuario → Capa 5</span>
+          </div>
+          <p class="payload-note" id="payload-note">—</p>
+          <div id="logits-container" hidden></div>
+          <pre class="code-block" id="payload-code"></pre>
+        </div>
+
+        <!-- Tab 2: Node Architecture Inspector -->
+        <div class="inspector-body" id="view-node" hidden>
+          <div class="node-card-header">
+            <h3 class="node-card-title" id="node-title">—</h3>
+            <span class="node-nature-pill det" id="node-nature">Software Determinista</span>
+          </div>
+          <p class="node-summary" id="node-summary"></p>
+
+          <div class="node-section-title">Componentes Internos</div>
+          <ul class="comp-list" id="node-components"></ul>
+
+          <div class="node-section-title">Contrato de Entrada / Salida</div>
+          <div class="node-io-grid">
+            <div class="io-box">
+              <b>Recibe (Input)</b>
+              <span id="node-in"></span>
+            </div>
+            <div class="io-box">
+              <b>Emite (Output)</b>
+              <span id="node-out"></span>
+            </div>
+          </div>
+
+          <div class="node-myth">
+            <strong>Desmitificación Técnica</strong>
+            <span id="node-myth"></span>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  /* =========================================================================
+     1. ARCHITECTURE NODES (6 mandatory + User boundary + External MCP Server)
+     Radial neuron-bubble topology centered on the passive LLM core (420, 305)
+     ========================================================================= */
+  const NODES = {
+    core: {
+      id: 'core',
+      layerTag: 'NÚCLEO · θ CONGELADOS',
+      title: 'Modelo de IA (LLM)',
+      shortTitle: 'Núcleo · LLM (θ)',
+      shortSub: 'Tensores → Logits',
+      x: 420, y: 305, r: 74,
+      floatClass: '',
+      glass: 'url(#bubble-glass-core)',
+      rim: 'url(#rim-core)',
+      halo: 'url(#halo-green)',
+      nature: 'passive',
+      natureLabel: 'Función Matemática Pasiva',
+      summary: 'Red neuronal Transformer / MoE con pesos congelados en disco/VRAM. No posee estado persistente entre llamadas, no ejecuta código, no navega la web ni accede a bases de datos. Solo transforma un tensor de IDs en un vector de probabilidades (logits) para el siguiente token.',
+      components: [
+        ['Embeddings & Positional (RoPE)', 'Proyecta cada token ID en vectores densos de alta dimensión con codificación de posición.'],
+        ['Bloques Transformer / Attention', 'Calcula relaciones estadísticas entre tokens usando las matrices Q, K, V (leyendo K, V de la KV Cache).'],
+        ['Capas FFN / Mixture of Experts', 'Aplica transformaciones no lineales sobre pesos congelados aprendidos durante el entrenamiento.'],
+        ['LM Head (Proyección a Logits)', 'Devuelve un puntaje real por cada token del vocabulario (~128k dimensiones) antes del softmax.'],
+      ],
+      input: 'Tensores de embeddings + KV Cache en VRAM (números en punto flotante FP8/BF16).',
+      output: 'Vector de logits (puntuación cruda por cada token candidato del vocabulario).',
+      myth: 'El modelo NO "recuerda" conversaciones ni "usa" herramientas: simplemente condiciona la distribución de probabilidad del próximo token sobre la secuencia de texto que las capas externas le ensamblan en cada iteración.',
+    },
+    layer1: {
+      id: 'layer1',
+      layerTag: 'CAPA 1',
+      title: 'Capa 1 — Motor de Inferencia (Runtime)',
+      shortTitle: 'Capa 1 · Runtime',
+      shortSub: 'GPU · VRAM · KV Cache',
+      x: 468, y: 500, r: 50,
+      floatClass: 'node-float-b',
+      glass: 'url(#bubble-glass-blue)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-cyan)',
+      nature: 'det',
+      natureLabel: 'Ingeniería de Sistemas (C++/CUDA)',
+      summary: 'Runtime determinista de alto rendimiento (vLLM, TensorRT-LLM, llama.cpp) que aloja los pesos congelados en GPU/APU, administra la VRAM mediante PagedAttention, mantiene y reutiliza la KV Cache y agrupa solicitudes concurrentes.',
+      components: [
+        ['Gestor de VRAM y KV Cache', 'Almacena tensores Key/Value por bloque para evitar recalcular tokens pasados (Prefix Caching).'],
+        ['Motores de Kernels (CUDA/Metal)', 'Ejecuta FlashAttention y multiplicaciones matriciales optimizadas sobre GPU/APU.'],
+        ['Cuantización (FP8 / INT4 / AWQ)', 'Comprime los pesos congelados para reducir memoria y acelerar el ancho de banda.'],
+        ['Continuous Batching', 'Intercala fases de Prefill y Decode de múltiples usuarios en un mismo ciclo de GPU.'],
+      ],
+      input: 'Secuencia de token IDs y metadatos de sesión / bloques de caché.',
+      output: 'Logits del último token + métricas de cómputo (TTFT, TPOT, uso de VRAM).',
+      myth: 'La velocidad, el límite práctico de contexto y el ahorro en la Vuelta 2 (Prefix Caching) dependen de esta capa de ingeniería de sistemas, no de la arquitectura teórica del modelo.',
+    },
+    layer2: {
+      id: 'layer2',
+      layerTag: 'CAPA 2',
+      title: 'Capa 2 — Interfaz de Datos (Pre/Post)',
+      shortTitle: 'Capa 2 · Interfaz',
+      shortSub: 'BPE · Sampler · FSM',
+      x: 215, y: 478, r: 50,
+      floatClass: 'node-float-a',
+      glass: 'url(#bubble-glass-blue)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-cyan)',
+      nature: 'det',
+      natureLabel: 'Software Determinista',
+      summary: 'Traduce texto humano y estructuras JSON hacia y desde secuencias de enteros (tokens). Aplica plantillas de rol, ejecuta el muestreo probabilístico y fuerza salidas sintácticamente válidas mediante Constrained Decoding.',
+      components: [
+        ['Tokenizador (BPE / SentencePiece)', 'Divide el texto en subpalabras deterministas mapeadas a enteros (ej. "ventas" → 41892).'],
+        ['Chat Template', 'Envuelve mensajes con delimitadores de rol (<|im_start|>system, user, assistant, tool).'],
+        ['Sampler (Temp, Top-p, Top-k)', 'Convierte logits en probabilidades (softmax) y elige el siguiente token ID.'],
+        ['Constrained Decoding (FSM / JSON Schema)', 'Enmascara a -∞ los logits de tokens que romperían el esquema JSON de un tool_call.'],
+      ],
+      input: 'Mensajes estructurados + esquema JSON (entrada) / Logits del Runtime (salida).',
+      output: 'Array de Token IDs (hacia Runtime) / Texto o JSON tool_call válido (hacia capas superiores).',
+      myth: 'Cuando un LLM "siempre responde JSON válido", no es magia: Constrained Decoding intercepta los logits antes del muestreo y prohíbe matemáticamente cualquier token ilegal según la gramática.',
+    },
+    layer3: {
+      id: 'layer3',
+      layerTag: 'CAPA 3',
+      title: 'Capa 3 — Memoria y Contexto Externo',
+      shortTitle: 'Capa 3 · Memoria / RAG',
+      shortSub: 'Vector DB · Reranker',
+      x: 145, y: 292, r: 50,
+      floatClass: 'node-float-c',
+      glass: 'url(#bubble-glass-blue)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-cyan)',
+      nature: 'det',
+      natureLabel: 'Software Determinista + Índice',
+      summary: 'Provee memoria a corto y largo plazo fuera del modelo. Recupera fragmentos privados (RAG) mediante búsqueda híbrida y persiste el historial de conversación y resultados de herramientas.',
+      components: [
+        ['Modelo de Embeddings', 'Convierte la consulta en un vector denso para medir similitud semántica (coseno).'],
+        ['Búsqueda Híbrida (BM25 + HNSW)', 'Combina coincidencia léxica exacta con recuperación vectorial aproximada.'],
+        ['Cross-Encoder Reranker', 'Reordena los top-K candidatos para inyectar solo los fragmentos de mayor relevancia.'],
+        ['Estado Persistente (Session Store)', 'Guarda historial de turnos, resúmenes y bloques tool_result entre iteraciones.'],
+      ],
+      input: 'Consulta sanitizada del usuario o estado de iteración del Orquestador.',
+      output: 'Contexto ensamblado (chunks con citas + historial de mensajes) listo para el Chat Template.',
+      myth: 'El modelo nunca "aprende" tus documentos privados con RAG: sus pesos siguen congelados. Esta capa simplemente pega texto relevante dentro del prompt antes de tokenizar.',
+    },
+    layer4: {
+      id: 'layer4',
+      layerTag: 'CAPA 4',
+      title: 'Capa 4 — Orquestación y Agentes',
+      shortTitle: 'Capa 4 · Orquestación',
+      shortSub: 'while loop · MCP Client',
+      x: 538, y: 112, r: 54,
+      floatClass: 'node-float-a',
+      glass: 'url(#bubble-glass-blue)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-amber)',
+      nature: 'det',
+      natureLabel: 'Código de Control Determinista',
+      summary: 'El verdadero motor agéntico. Ejecuta un bucle while que decide si terminar o invocar herramientas, enruta peticiones al modelo adecuado, inyecta el catálogo de tools y gestiona el Cliente MCP.',
+      components: [
+        ['Bucle Agéntico (while !done)', 'Re-invoca al modelo tantas veces como sea necesario hasta obtener stop_reason: "end_turn".'],
+        ['Enrutador de Modelos', 'Selecciona el modelo óptimo según costo, latencia o complejidad de la tarea.'],
+        ['Gestor de Tool Calling', 'Intercepta JSONs de tool_call emitidos como texto y valida permisos y argumentos.'],
+        ['Cliente MCP (JSON-RPC 2.0)', 'Descubre capacidades (tools/list) y despacha ejecuciones (tools/call) a servidores MCP.'],
+      ],
+      input: 'Solicitud validada (Capa 5), tool_call parseado (Capa 2) y tool_result (Servidor MCP).',
+      output: 'Prompts de iteración (hacia Memoria/Interfaz) y llamadas JSON-RPC 2.0 hacia MCP Server.',
+      myth: 'La "agencia" no vive dentro del LLM: es un bucle while tradicional en Python/TypeScript que lee texto estructurado del modelo, ejecuta software real y le devuelve el resultado como nuevo texto de entrada.',
+    },
+    layer5: {
+      id: 'layer5',
+      layerTag: 'CAPA 5',
+      title: 'Capa 5 — Control, Seguridad y Observabilidad',
+      shortTitle: 'Capa 5 · Seguridad',
+      shortSub: 'Guardrails · Cache · Traces',
+      x: 238, y: 108, r: 50,
+      floatClass: 'node-float-b',
+      glass: 'url(#bubble-glass-blue)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-violet)',
+      nature: 'det',
+      natureLabel: 'Gateway & Observabilidad',
+      summary: 'Frontera de gobernanza que protege entradas y salidas. Detecta prompt injection, redacta datos personales (PII), sirve respuestas repetidas desde caché semántica y recolecta trazas OpenTelemetry.',
+      components: [
+        ['Guardrails de Entrada/Salida', 'Clasificadores y reglas que bloquean prompt injection, fugas de sistema y contenido prohibido.'],
+        ['Filtro PII & Compliance', 'Detecta y enmascara CUIT, tarjetas, emails o credenciales antes de salir o entrar.'],
+        ['Caché Semántica', 'Evita llamar a la GPU si existe una consulta equivalente reciente en memoria caché.'],
+        ['Telemetría (TTFT, TPOT, Traces)', 'Registra latencia por span, consumo de tokens, costo y auditoría completa de tool calls.'],
+      ],
+      input: 'Texto crudo del usuario (entrada), respuesta final (salida) y eventos de telemetría.',
+      output: 'Solicitud aprobada / respuesta auditada hacia el cliente + trazas estructuradas.',
+      myth: 'La seguridad en producción no se confía a "pedirle por favor" al modelo en el system prompt: requiere validación determinista externa y trazabilidad completa en cada salto.',
+    },
+    mcp: {
+      id: 'mcp',
+      layerTag: 'EXTERNO · PROGRAMA REAL',
+      title: 'Servidor MCP / Software Real (DB Local)',
+      shortTitle: 'MCP Server · DB',
+      shortSub: 'JSON-RPC 2.0 · SQL',
+      x: 745, y: 295, r: 50,
+      floatClass: 'node-float-c',
+      glass: 'url(#bubble-glass-mcp)',
+      rim: 'url(#rim-mcp)',
+      halo: 'url(#halo-amber)',
+      nature: 'ext',
+      natureLabel: 'Software Externo Real',
+      summary: 'Proceso independiente que expone capacidades reales (bases de datos SQL, sistema de archivos, navegador, APIs) bajo el estándar abierto Model Context Protocol (MCP) sobre JSON-RPC 2.0.',
+      components: [
+        ['Interfaz MCP (stdio / Streamable HTTP)', 'Recibe peticiones estandarizadas tools/list y tools/call desacopladas del proveedor de LLM.'],
+        ['Motor SQL Determinista (Read-Only)', 'Ejecuta la consulta parametrizada sobre la tabla real sales_q3 con permisos acotados.'],
+        ['Validación de Esquema y Sandbox', 'Verifica tipos, límites de filas y políticas RBAC antes de tocar datos reales.'],
+        ['Respuesta Estructurada', 'Devuelve filas exactas y verificables que el Orquestador inyectará en la Vuelta 2.'],
+      ],
+      input: 'Trama JSON-RPC 2.0 (method: "tools/call", params: { name, arguments }).',
+      output: 'Resultado JSON-RPC 2.0 determinista con datos reales de la base de datos.',
+      myth: 'El LLM jamás toca la base de datos ni ejecuta SQL. Este programa externo corre fuera del modelo y solo entrega texto JSON de vuelta al Orquestador.',
+    },
+    user: {
+      id: 'user',
+      layerTag: 'CLIENTE',
+      title: 'Usuario / Aplicación Cliente',
+      shortTitle: 'Usuario',
+      shortSub: 'Prompt & Respuesta',
+      x: 74, y: 112, r: 34,
+      floatClass: '',
+      glass: 'url(#bubble-glass-user)',
+      rim: 'url(#rim-blue)',
+      halo: 'url(#halo-cyan)',
+      nature: 'det',
+      natureLabel: 'Origen / Destino',
+      summary: 'Interfaz desde donde una persona o aplicación envía texto en lenguaje natural y recibe la respuesta final generada por el sistema completo.',
+      components: [
+        ['Entrada en Lenguaje Natural', 'Una cadena UTF-8 sin estructura formal ni credenciales internas.'],
+        ['Consumo de Respuesta', 'Recibe el texto final verificado (vía streaming SSE o respuesta completa).'],
+      ],
+      input: 'Respuesta final auditada en lenguaje natural.',
+      output: 'Prompt de texto crudo.',
+      myth: 'Desde afuera parece una sola caja inteligente que "piensa y consulta datos", pero detrás cada respuesta atraviesa una tubería de ingeniería determinista.',
+    },
+  };
+
+  /* =========================================================================
+     2. CURVED DIRECTED GRAPH EDGES (with custom quadratic control offsets)
+     ========================================================================= */
+  const EDGES = [
+    // Mode 1 direct User <-> Layer 2
+    { id: 'user-l2', from: 'user', to: 'layer2', type: 'input', bend: -58 },
+    { id: 'l2-user', from: 'layer2', to: 'user', type: 'output', bend: -96 },
+
+    // Entry / Exit through Layer 5
+    { id: 'user-l5', from: 'user', to: 'layer5', type: 'input', bend: -22 },
+    { id: 'l5-user', from: 'layer5', to: 'user', type: 'output', bend: -32 },
+
+    // Layer 5 <-> Layer 3 (Mode 2) & Layer 5 <-> Layer 4 (Mode 3)
+    { id: 'l5-l3', from: 'layer5', to: 'layer3', type: 'input', bend: -30 },
+    { id: 'l5-l4', from: 'layer5', to: 'layer4', type: 'input', bend: -34 },
+    { id: 'l4-l5', from: 'layer4', to: 'layer5', type: 'output', bend: -34 },
+
+    // Layer 4 <-> Layer 3 (Orchestrator -> Memory/Context)
+    { id: 'l4-l3', from: 'layer4', to: 'layer3', type: 'input', bend: -18 },
+    { id: 'l4-l3-loop', from: 'layer4', to: 'layer3', type: 'mcp', bend: 24 },
+
+    // Layer 3 -> Layer 2 (Context -> Tokenizer)
+    { id: 'l3-l2', from: 'layer3', to: 'layer2', type: 'input', bend: -26 },
+    { id: 'l3-l2-loop', from: 'layer3', to: 'layer2', type: 'mcp', bend: 22 },
+
+    // Layer 2 <-> Layer 1 (Tokens <-> Runtime)
+    { id: 'l2-l1', from: 'layer2', to: 'layer1', type: 'input', bend: 26 },
+    { id: 'l1-l2', from: 'layer1', to: 'layer2', type: 'output', bend: 32 },
+
+    // Layer 1 <-> Core (Forward pass tensors <-> Logits)
+    { id: 'l1-core', from: 'layer1', to: 'core', type: 'input', bend: -34 },
+    { id: 'core-l1', from: 'core', to: 'layer1', type: 'output', bend: -34 },
+
+    // Layer 2 -> Layer 5 (Mode 2 output to Guardrails)
+    { id: 'l2-l5', from: 'layer2', to: 'layer5', type: 'output', bend: 46 },
+
+    // Layer 2 -> Layer 4 (Constrained tool_call or final text to Orchestrator)
+    { id: 'l2-l4-mcp', from: 'layer2', to: 'layer4', type: 'mcp', bend: 44 },
+    { id: 'l2-l4-out', from: 'layer2', to: 'layer4', type: 'output', bend: -14 },
+
+    // Layer 4 <-> External MCP Server (JSON-RPC 2.0)
+    { id: 'l4-mcp', from: 'layer4', to: 'mcp', type: 'mcp', bend: -34 },
+    { id: 'mcp-l4', from: 'mcp', to: 'layer4', type: 'mcp', bend: -34 },
+
+    // Telemetry / Observability dotted edges into Layer 5
+    { id: 'tel-l1-l5', from: 'layer1', to: 'layer5', type: 'telemetry', bend: -42 },
+    { id: 'tel-l4-l5', from: 'layer4', to: 'layer5', type: 'telemetry', bend: 18 },
+    { id: 'tel-l3-l5', from: 'layer3', to: 'layer5', type: 'telemetry', bend: -16 },
+  ];
+
+  /* =========================================================================
+     3. SCENARIOS DATA (3 Modes with complete live payloads & real-time metrics)
+     ========================================================================= */
+  const MAX_CTX = 8192;
+
+  const SCENARIOS = {
+    pure: {
+      id: 'pure',
+      badge: 'Modo 1 · Modelo Puro',
+      modeTag: 'RAW_TEXT_COMPLETION',
+      description: 'Solo Interfaz → Runtime → Núcleo → Interfaz. Entra texto, salen tokens probables sin memoria ni acciones.',
+      activeNodes: ['user', 'layer2', 'layer1', 'core'],
+      visibleEdges: ['user-l2', 'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-user'],
+      steps: [
+        {
+          title: 'Entrada cruda sin contexto ni herramientas',
+          desc: 'El usuario consulta por ventas privadas del último trimestre. Sin Capa 3 (RAG) ni Capa 4 (Agente/MCP), el texto entra directo a la interfaz de datos.',
+          flowType: 'input',
+          flowLabel: 'Entrada / Texto Crudo',
+          activeNodes: ['user', 'layer2'],
+          activeEdges: ['user-l2'],
+          route: 'Usuario → Capa 2 (Interfaz de Datos)',
+          format: 'TEXT / UTF-8',
+          note: 'El sistema no tiene guardrails, ni acceso a bases de datos ni memoria externa. Solo existe un prompt de texto.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (pre-procesamiento)',
+          stateSub: 'Capa 2 recibe el string UTF-8 crudo antes de tokenizar.',
+          iter: '—', iterSub: 'Sin bucle agéntico',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 4,
+          payload: `// Entrada cruda del usuario (sin historial ni herramientas)
+"Consultá las ventas del último trimestre en la DB local y generá un resumen."`,
+        },
+        {
+          title: 'Tokenización BPE y Chat Template mínimo',
+          desc: 'Capa 2 envuelve el texto en marcadores de rol y ejecuta el tokenizador BPE determinista para convertir caracteres en un vector de enteros.',
+          flowType: 'input',
+          flowLabel: 'Pre-procesamiento BPE',
+          activeNodes: ['layer2', 'layer1'],
+          activeEdges: ['l2-l1'],
+          route: 'Capa 2 (Interfaz) → Capa 1 (Runtime GPU)',
+          format: 'TOKENS / BPE-100K',
+          note: 'El modelo nunca ve palabras ni caracteres: solo recibe un array de IDs enteros.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Tokenizador BPE)',
+          stateSub: 'Conversión exacta texto → 34 token IDs en CPU.',
+          iter: '—', iterSub: 'Sin bucle agéntico',
+          kvCached: 0, kvNew: 34, kvGen: 0,
+          latLlm: 0, latSys: 11,
+          payload: `{
+  "chat_template": "<|im_start|>user\\nConsultá las ventas del último trimestre en la DB local y generá un resumen.<|im_end|>\\n<|im_start|>assistant\\n",
+  "tokenizer": "tiktoken / BPE (vocab=128256)",
+  "token_count": 34,
+  "input_ids": [128006, 882, 198, 41290, 2948, 2504, 15460, 41892, 1692, 22410, 58192, 665, 1208, 13433, 2254, 379, 4498, 2504, 653, 52719, 13, 128007, 198, 128006, 78191, 198]
+}`,
+        },
+        {
+          title: 'Prefill en GPU y reserva de KV Cache',
+          desc: 'El Motor de Inferencia (Capa 1) sube el tensor de 34 tokens a VRAM, reserva bloques de KV Cache y lanza el forward pass sobre los pesos congelados.',
+          flowType: 'input',
+          flowLabel: 'Inferencia · Prefill VRAM',
+          activeNodes: ['layer1', 'core'],
+          activeEdges: ['l1-core'],
+          route: 'Capa 1 (Runtime) → Núcleo (Pesos Congelados)',
+          format: 'TENSOR / FP8',
+          note: 'Todo el trabajo de gestión de memoria GPU ocurre en Capa 1; el núcleo recibe tensores numéricos puros.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Runtime CUDA/Metal)',
+          stateSub: 'Asignación de Paged KV Cache (34 tokens) en VRAM.',
+          iter: '—', iterSub: 'Sin bucle agéntico',
+          kvCached: 0, kvNew: 34, kvGen: 0,
+          latLlm: 18, latSys: 11,
+          payload: `{
+  "runtime": "vLLM 0.8 (FP8-E4M3)",
+  "phase": "PREFILL",
+  "input_tensor_shape": [1, 34],
+  "kv_cache_blocks_allocated": 3,
+  "kv_cache_vram_mb": 4.2,
+  "prefix_cache_hit": false
+}`,
+        },
+        {
+          title: 'Forward Pass: el Núcleo solo devuelve logits',
+          desc: 'La red neuronal pasiva evalúa f(tokens; θ) con pesos congelados. Como nunca vio tu base de datos local, asigna máxima probabilidad a una disculpa o a una alucinación.',
+          flowType: 'output',
+          flowLabel: 'Núcleo · Logits',
+          activeNodes: ['core', 'layer1'],
+          activeEdges: ['core-l1'],
+          route: 'Núcleo (LLM Pasivo) → Capa 1 (Runtime)',
+          format: 'LOGITS / FLOAT32',
+          note: 'Observá los logits top-3: el modelo no consulta nada ni verifica hechos. Solo calcula probabilidades condicionales.',
+          noteTone: 'green',
+          modelState: 'passive',
+          stateTitle: 'PASIVO (solo calcula probabilidades)',
+          stateSub: 'Forward pass con pesos congelados θ → vector de 128,256 logits.',
+          iter: '—', iterSub: 'Sin bucle agéntico',
+          kvCached: 0, kvNew: 34, kvGen: 1,
+          latLlm: 52, latSys: 11,
+          logits: [
+            { token: '"No"', prob: 0.742, logit: 14.81 },
+            { token: '"Lo"', prob: 0.168, logit: 13.32 },
+            { token: '"Según"', prob: 0.051, logit: 12.13 },
+          ],
+          payload: `{
+  "model_execution": "PASSIVE_MATRIX_MULTIPLY",
+  "weights_mutated": false,
+  "external_io_access": false,
+  "top_3_next_token_logits": [
+    { "token_id": 2822,  "text": "No",    "logit": 14.81, "prob": 0.742 },
+    { "token_id": 11642, "text": "Lo",    "logit": 13.32, "prob": 0.168 },
+    { "token_id": 47291, "text": "Según", "logit": 12.13, "prob": 0.051 }
+  ]
+}`,
+        },
+        {
+          title: 'Muestreo autorregresivo y decodificación',
+          desc: 'Capa 2 repite el muestreo (temperature=0.3, top_p=0.9) token por token hasta emitir <|im_end|> (38 tokens generados) y convierte los IDs nuevamente en texto.',
+          flowType: 'output',
+          flowLabel: 'Sampler & Detokenizer',
+          activeNodes: ['layer1', 'layer2'],
+          activeEdges: ['l1-l2'],
+          route: 'Capa 1 (Runtime) → Capa 2 (Sampler)',
+          format: 'SAMPLER / DECODE',
+          note: 'Cada token generado se suma a la KV Cache y vuelve a pasar por el modelo hasta alcanzar un stop token.',
+          noteTone: 'green',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Sampler + Detokenizer)',
+          stateSub: 'Decodificación autorregresiva completa: 38 tokens generados.',
+          iter: '—', iterSub: 'Sin bucle agéntico',
+          kvCached: 0, kvNew: 34, kvGen: 38,
+          latLlm: 410, latSys: 15,
+          payload: `{
+  "sampler_config": { "temperature": 0.3, "top_p": 0.9, "constrained_grammar": null },
+  "generated_tokens": 38,
+  "stop_reason": "end_turn",
+  "kv_cache_total_tokens": 72,
+  "tpot_ms_per_token": 9.4
+}`,
+        },
+        {
+          title: 'Limitación base expuesta al usuario',
+          desc: 'Sin capas de memoria ni orquestación MCP, el modelo responde únicamente con lo que está congelado en sus pesos: no puede consultar la base de datos local.',
+          flowType: 'output',
+          flowLabel: 'Respuesta Final',
+          activeNodes: ['layer2', 'user'],
+          activeEdges: ['l2-user'],
+          route: 'Capa 2 (Interfaz) → Usuario',
+          format: 'TEXT / RESPONSE',
+          note: 'Conclusión Modo 1: un LLM aislado es una función de completado de texto sin acceso al mundo real.',
+          noteTone: 'green',
+          modelState: 'deterministic',
+          stateTitle: 'COMPLETADO · Limitación de modelo puro',
+          stateSub: 'Sin datos privados ni ejecución externa. Probá Modo 2 o Modo 3.',
+          iter: '—', iterSub: 'Finalizado',
+          kvCached: 0, kvNew: 34, kvGen: 38,
+          latLlm: 410, latSys: 18,
+          payload: `"No tengo acceso a tu base de datos local ni a información privada de tu empresa. Si copiás y pegás los datos de ventas del último trimestre aquí, puedo redactar el resumen."`,
+        },
+      ],
+    },
+
+    rag: {
+      id: 'rag',
+      badge: 'Modo 2 · Modelo + RAG',
+      modeTag: 'GUARDRAILS + RAG_PIPELINE',
+      description: 'Se activan Seguridad (Capa 5) y Memoria/RAG (Capa 3). Se inyectan documentos recuperados en el prompt sin tocar los pesos.',
+      activeNodes: ['user', 'layer5', 'layer3', 'layer2', 'layer1', 'core'],
+      visibleEdges: ['user-l5', 'l5-l3', 'l3-l2', 'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-l5', 'l5-user', 'tel-l1-l5', 'tel-l3-l5'],
+      steps: [
+        {
+          title: 'Validación de entrada y caché semántica',
+          desc: 'La consulta ingresa por Capa 5. Los Guardrails escanean prompt injection y PII, y verifican la caché semántica antes de gastar cómputo.',
+          flowType: 'telemetry',
+          flowLabel: 'Guardrails Entrada',
+          activeNodes: ['user', 'layer5'],
+          activeEdges: ['user-l5'],
+          route: 'Usuario → Capa 5 (Control y Seguridad)',
+          format: 'GUARDRAIL / POLICY',
+          note: 'Capa 5 bloquea ataques o datos sensibles de forma determinista antes de invocar cualquier modelo.',
+          noteTone: 'violet',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Guardrails In)',
+          stateSub: 'Prompt injection: 0.02 (PASS) · PII: 0 · Caché semántica: MISS.',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 24,
+          payload: `{
+  "trace_id": "tr_9f41c8a2",
+  "raw_prompt": "¿Cuál es la política de devoluciones y los KPIs objetivo de ventas Q3?",
+  "guardrails_in": {
+    "prompt_injection_score": 0.02,
+    "pii_entities_detected": [],
+    "status": "ALLOW"
+  },
+  "semantic_cache": { "hit": false, "max_cosine": 0.71, "threshold": 0.94 }
+}`,
+        },
+        {
+          title: 'Recuperación híbrida y Reranker (RAG)',
+          desc: 'Capa 3 convierte la pregunta en un embedding, ejecuta búsqueda híbrida (BM25 + vectorial HNSW) y aplica un Reranker para seleccionar los 2 fragmentos exactos.',
+          flowType: 'input',
+          flowLabel: 'RAG · Embeddings + Rerank',
+          activeNodes: ['layer5', 'layer3'],
+          activeEdges: ['l5-l3', 'tel-l3-l5'],
+          route: 'Capa 5 → Capa 3 (Memoria y RAG)',
+          format: 'RAG / RETRIEVAL',
+          note: 'El conocimiento privado NO está en los pesos del LLM: se busca en índices externos en tiempo de consulta.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Vector DB + Reranker)',
+          stateSub: 'Recuperados 20 candidatos → Reranker selecciona Top-2 (score > 0.89).',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 96,
+          payload: `{
+  "embedding_model": "text-embedding-3-small (1536d)",
+  "hybrid_search": { "bm25_top": 10, "vector_hnsw_top": 10 },
+  "reranker_top_2": [
+    {
+      "doc_id": "manual_comercial_2026.pdf#p14",
+      "score": 0.94,
+      "chunk": "Política de devoluciones: hasta 30 días corridos con comprobante; nota de crédito automática."
+    },
+    {
+      "doc_id": "objetivos_q3_2026.md#kpi",
+      "score": 0.91,
+      "chunk": "Meta Q3-2026: facturación USD 420,000 y tasa de devolución inferior al 2.5%."
+    }
+  ]
+}`,
+        },
+        {
+          title: 'Inyección de contexto y tokenización',
+          desc: 'Capa 3 entrega los chunks a Capa 2, que arma un prompt aumentado (System + Contexto RAG + User) y lo tokeniza en 386 token IDs.',
+          flowType: 'input',
+          flowLabel: 'Prompt Aumentado + BPE',
+          activeNodes: ['layer3', 'layer2'],
+          activeEdges: ['l3-l2'],
+          route: 'Capa 3 (RAG) → Capa 2 (Interfaz de Datos)',
+          format: 'CHAT_TEMPLATE / BPE',
+          note: 'RAG literalmente concatena texto recuperado en la ventana de contexto para condicionar al modelo.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Prompt Assembly)',
+          stateSub: 'Inyección de 2 chunks + tokenización BPE → 386 tokens.',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 386, kvGen: 0,
+          latLlm: 0, latSys: 108,
+          payload: `<|im_start|>system
+Respondé usando SOLO los fragmentos provistos. Citá la fuente.
+[CTX_1 manual_comercial_2026.pdf#p14]: Política de devoluciones: hasta 30 días corridos con comprobante; nota de crédito automática.
+[CTX_2 objetivos_q3_2026.md#kpi]: Meta Q3-2026: facturación USD 420,000 y tasa de devolución inferior al 2.5%.<|im_end|>
+<|im_start|>user
+¿Cuál es la política de devoluciones y los KPIs objetivo de ventas Q3?<|im_end|>
+<|im_start|>assistant
+// -> token_count: 386 IDs`,
+        },
+        {
+          title: 'Prefill de 386 tokens en Runtime GPU',
+          desc: 'Capa 1 procesa los 386 tokens en paralelo en la GPU, poblando la KV Cache antes del primer token de salida (TTFT).',
+          flowType: 'input',
+          flowLabel: 'Runtime · Prefill KV Cache',
+          activeNodes: ['layer2', 'layer1'],
+          activeEdges: ['l2-l1'],
+          route: 'Capa 2 (Interfaz) → Capa 1 (Runtime)',
+          format: 'VRAM / KV_CACHE',
+          note: 'A mayor cantidad de fragmentos RAG inyectados, mayor uso de KV Cache y mayor TTFT.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (GPU Prefill)',
+          stateSub: 'Llenando 25 bloques de Paged KV Cache (386 tokens).',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 386, kvGen: 0,
+          latLlm: 64, latSys: 108,
+          payload: `{
+  "phase": "PREFILL",
+  "prompt_tokens": 386,
+  "kv_cache_vram_mb": 47.8,
+  "ttft_ms": 64,
+  "batch_size": 1
+}`,
+        },
+        {
+          title: 'Núcleo calcula logits condicionados al contexto',
+          desc: 'El LLM sigue teniendo pesos congelados, pero los mecanismos de atención en los bloques Transformer atienden directamente a los tokens [CTX_1] y [CTX_2] de la KV Cache.',
+          flowType: 'output',
+          flowLabel: 'Núcleo · Logits',
+          activeNodes: ['layer1', 'core'],
+          activeEdges: ['l1-core', 'core-l1'],
+          route: 'Capa 1 ↔ Núcleo (Pesos Congelados)',
+          format: 'LOGITS / ATTENTION',
+          note: 'Los pesos no cambiaron ni un bit: la precisión viene de poner los hechos dentro de la ventana de atención.',
+          noteTone: 'green',
+          modelState: 'passive',
+          stateTitle: 'PASIVO (solo calcula probabilidades)',
+          stateSub: 'Attention sobre KV Cache (386 tok) → vector de logits.',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 386, kvGen: 1,
+          latLlm: 112, latSys: 108,
+          logits: [
+            { token: '"Según"', prob: 0.684, logit: 15.10 },
+            { token: '"De"', prob: 0.195, logit: 13.85 },
+            { token: '"La"', prob: 0.082, logit: 12.98 },
+          ],
+          payload: `{
+  "weights_frozen": true,
+  "attention_peak_tokens": ["30 días", "USD 420,000", "2.5%"],
+  "top_3_logits": [
+    { "token": "Según", "logit": 15.10, "prob": 0.684 },
+    { "token": "De",    "logit": 13.85, "prob": 0.195 },
+    { "token": "La",    "logit": 12.98, "prob": 0.082 }
+  ]
+}`,
+        },
+        {
+          title: 'Decodificación de respuesta fundamentada',
+          desc: 'Capa 2 muestrea 74 tokens de salida y reconstruye la respuesta con citas exactas hacia los documentos inyectados.',
+          flowType: 'output',
+          flowLabel: 'Decode · 74 Tokens',
+          activeNodes: ['layer1', 'layer2'],
+          activeEdges: ['l1-l2', 'tel-l1-l5'],
+          route: 'Capa 1 (Runtime) → Capa 2 (Sampler)',
+          format: 'DECODE / STREAM',
+          note: 'Aún con RAG, el sistema solo lee documentos estáticos indexados: todavía NO puede consultar una base de datos viva ni ejecutar acciones.',
+          noteTone: 'green',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Sampler + Telemetría)',
+          stateSub: 'Generación terminada: 74 tokens (TPOT 8.9 ms/tok).',
+          iter: '—', iterSub: 'Flujo RAG lineal',
+          kvCached: 0, kvNew: 386, kvGen: 74,
+          latLlm: 720, latSys: 114,
+          payload: `{
+  "generated_tokens": 74,
+  "total_kv_tokens": 460,
+  "stop_reason": "end_turn",
+  "output_text": "Según el manual comercial (p. 14), las devoluciones se aceptan hasta 30 días corridos con comprobante y nota de crédito automática. Para Q3-2026 (objetivos_q3_2026.md), la meta es USD 420,000 con devoluciones < 2.5%."
+}`,
+        },
+        {
+          title: 'Guardrails de salida, traza y entrega',
+          desc: 'Capa 5 verifica grounding (fidelidad a las fuentes), confirma ausencia de PII, persiste la traza de observabilidad y entrega la respuesta al usuario.',
+          flowType: 'telemetry',
+          flowLabel: 'Guardrails Out + Traza',
+          activeNodes: ['layer2', 'layer5', 'user'],
+          activeEdges: ['l2-l5', 'l5-user'],
+          route: 'Capa 2 → Capa 5 (Auditoría) → Usuario',
+          format: 'OTEL / TRACE',
+          note: 'Modo 2 resuelve conocimiento documental estático, pero para consultar datos en vivo hace falta el Modo 3 (Agente + MCP).',
+          noteTone: 'violet',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Guardrails Out + OTel)',
+          stateSub: 'Grounding: 0.98 (PASS) · Traza emitida · Respuesta entregada.',
+          iter: '—', iterSub: 'Finalizado',
+          kvCached: 0, kvNew: 386, kvGen: 74,
+          latLlm: 720, latSys: 138,
+          payload: `{
+  "trace_id": "tr_9f41c8a2",
+  "guardrails_out": { "grounding_score": 0.98, "pii_redacted": 0, "status": "PASS" },
+  "metrics": { "ttft_ms": 64, "llm_total_ms": 720, "rag_and_guardrails_ms": 138 },
+  "limitation": "Solo consulta documentos estáticos; no ejecuta queries SQL vivas."
+}`,
+        },
+      ],
+    },
+
+    agent: {
+      id: 'agent',
+      badge: 'Modo 3 · Agente + MCP',
+      modeTag: 'AGENT_LOOP + MCP_JSONRPC',
+      description: 'Las 5 capas + Servidor MCP externo. Dos vueltas completas del bucle agéntico para consultar la DB real y sintetizar el resumen.',
+      activeNodes: ['user', 'layer5', 'layer4', 'layer3', 'layer2', 'layer1', 'core', 'mcp'],
+      visibleEdges: [
+        'user-l5', 'l5-l4', 'l4-l3', 'l4-l3-loop', 'l3-l2', 'l3-l2-loop',
+        'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-l4-mcp', 'l2-l4-out',
+        'l4-mcp', 'mcp-l4', 'l4-l5', 'l5-user', 'tel-l1-l5', 'tel-l4-l5',
+      ],
+      steps: [
+        {
+          title: 'Solicitud del usuario y Guardrails de entrada',
+          desc: 'El usuario pide: "Consultá las ventas del último trimestre en la DB local y generá un resumen". Capa 5 inspecciona prompt injection, PII y caché semántica (MISS).',
+          flowType: 'telemetry',
+          flowLabel: 'Guardrails Entrada',
+          activeNodes: ['user', 'layer5'],
+          activeEdges: ['user-l5'],
+          route: 'Usuario → Capa 5 (Seguridad y Observabilidad)',
+          format: 'GUARDRAIL / INGRESS',
+          note: 'Ninguna petición llega al agente ni a herramientas externas sin pasar primero por políticas deterministas.',
+          noteTone: 'violet',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Gateway Capa 5)',
+          stateSub: 'Validación de seguridad PASS · Se abre traza distribuida.',
+          iter: '1 / 2', iterSub: 'Iniciando Vuelta 1',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 22,
+          payload: `{
+  "trace_id": "tr_mcp_77b201",
+  "user_prompt": "Consultá las ventas del último trimestre en la DB local y generá un resumen",
+  "guardrails_in": {
+    "injection_risk": 0.01,
+    "pii_found": false,
+    "authorized_scopes": ["mcp:sales_db:read"]
+  },
+  "semantic_cache": "MISS (requiere datos vivos)"
+}`,
+        },
+        {
+          title: 'Vuelta 1 · Orquestador inyecta catálogo MCP',
+          desc: 'Capa 4 inicia el bucle while (!done) en iteración 1/2. Su Cliente MCP ya descubrió el catálogo de herramientas del servidor local y lo inyecta como especificación JSON en el system prompt.',
+          flowType: 'mcp',
+          flowLabel: 'Vuelta 1 · Agent Loop',
+          activeNodes: ['layer5', 'layer4'],
+          activeEdges: ['l5-l4'],
+          route: 'Capa 5 → Capa 4 (Orquestación + Cliente MCP)',
+          format: 'ORCHESTRATOR / TOOLS',
+          note: 'El modelo no "conoce" tus programas: Capa 4 le describe cada herramienta MCP como texto JSON Schema.',
+          noteTone: 'amber',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (while loop · iter=1)',
+          stateSub: 'Inyección de catálogo tools/list descubierto desde MCP Server.',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Decisión de tool',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 36,
+          payload: `{
+  "agent_loop": { "iteration": 1, "max_iterations": 6, "done": false },
+  "routed_model": "llama-3.3-70b-instruct-fp8",
+  "mcp_tools_injected_into_system": [
+    {
+      "name": "query_sales_db",
+      "description": "Ejecuta consultas agregadas read-only sobre ventas trimestrales",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "quarter": { "type": "string", "enum": ["Q1-2026", "Q2-2026", "Q3-2026"] },
+          "group_by": { "type": "string", "enum": ["region", "product"] }
+        },
+        "required": ["quarter"]
+      }
+    }
+  ]
+}`,
+        },
+        {
+          title: 'Memoria añade estado de sesión y esquema',
+          desc: 'Capa 3 adjunta el historial persistente de la sesión y el metadato RAG del calendario fiscal (definiendo que el último trimestre cerrado es Q3-2026).',
+          flowType: 'input',
+          flowLabel: 'Memoria + Contexto',
+          activeNodes: ['layer4', 'layer3'],
+          activeEdges: ['l4-l3'],
+          route: 'Capa 4 (Orquestador) → Capa 3 (Memoria / RAG)',
+          format: 'STATE / CONTEXT',
+          note: 'La memoria persistente y las definiciones de negocio viven fuera del modelo y se ensamblan por turno.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Memoria / RAG)',
+          stateSub: 'Recuperado calendario fiscal (Q3-2026) y estado de sesión.',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Decisión de tool',
+          kvCached: 0, kvNew: 0, kvGen: 0,
+          latLlm: 0, latSys: 78,
+          payload: `{
+  "session_id": "sess_analytics_09",
+  "history_turns": 0,
+  "rag_business_context": [
+    {
+      "source": "calendario_fiscal_2026.md",
+      "score": 0.93,
+      "text": "Último trimestre cerrado: Q3-2026 (julio-septiembre). Moneda base: USD."
+    }
+  ]
+}`,
+        },
+        {
+          title: 'Tokenización + Gramática de Constrained Decoding',
+          desc: 'Capa 2 serializa el Chat Template (system + tools MCP + contexto + user) en 612 token IDs y compila una máquina de estados finitos (FSM) que obliga a emitir JSON válido si elige una herramienta.',
+          flowType: 'input',
+          flowLabel: 'Chat Template + FSM',
+          activeNodes: ['layer3', 'layer2'],
+          activeEdges: ['l3-l2'],
+          route: 'Capa 3 (Memoria) → Capa 2 (Interfaz de Datos)',
+          format: 'TEMPLATE / BPE + FSM',
+          note: 'Constrained Decoding garantiza a nivel de logits que la llamada a herramienta cumpla estrictamente el JSON Schema MCP.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (BPE + Grammar FSM)',
+          stateSub: 'Prompt compilado: 612 token IDs · Gramática JSON activa.',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Decisión de tool',
+          kvCached: 0, kvNew: 612, kvGen: 0,
+          latLlm: 0, latSys: 92,
+          payload: `<|im_start|>system
+Sos un analista de datos. Si necesitás datos reales, emití un tool_call válido.
+Tools: [{"name":"query_sales_db","inputSchema":{"quarter":"Q1|Q2|Q3-2026","group_by":"region|product"}}]
+Contexto: Último trimestre cerrado = Q3-2026 (USD).<|im_end|>
+<|im_start|>user
+Consultá las ventas del último trimestre en la DB local y generá un resumen<|im_end|>
+<|im_start|>assistant
+// -> input_ids: [128006, 9125, 198, ...] (612 tokens)
+// -> constrained_decoding_fsm: ACTIVE (tool_call_schema_v2)`,
+        },
+        {
+          title: 'Runtime ejecuta Prefill y llena KV Cache (612 tok)',
+          desc: 'Capa 1 transfiere los 612 tokens a la GPU, calcula las matrices K y V de todas las capas y las guarda en 39 bloques de VRAM.',
+          flowType: 'input',
+          flowLabel: 'Runtime · Prefill VRAM',
+          activeNodes: ['layer2', 'layer1'],
+          activeEdges: ['l2-l1'],
+          route: 'Capa 2 (Interfaz) → Capa 1 (Runtime GPU)',
+          format: 'GPU / KV_CACHE',
+          note: 'Estos 612 tokens quedarán cacheados como prefijo (Prefix Cache) para reutilizarse en la Vuelta 2.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (GPU Prefill)',
+          stateSub: 'Alojados 612 tokens en KV Cache (75.9 MB VRAM).',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Decisión de tool',
+          kvCached: 0, kvNew: 612, kvGen: 0,
+          latLlm: 88, latSys: 92,
+          payload: `{
+  "runtime": "vLLM 0.8 · PagedAttention",
+  "phase": "PREFILL (Iteration 1)",
+  "kv_cache": {
+    "reused_prefix_tokens": 0,
+    "newly_prefilled_tokens": 612,
+    "total_tokens": 612,
+    "vram_mb": 75.9
+  },
+  "ttft_ms": 88
+}`,
+        },
+        {
+          title: 'Núcleo pasivo calcula logits (NO ejecuta SQL)',
+          desc: 'El modelo con pesos congelados recibe los tensores y devuelve logits. Porque el prompt incluyó la definición de query_sales_db, el token más probable es abrir una llamada estructurada.',
+          flowType: 'output',
+          flowLabel: 'Núcleo · Logits Pasivos',
+          activeNodes: ['layer1', 'core'],
+          activeEdges: ['l1-core', 'core-l1'],
+          route: 'Capa 1 ↔ Núcleo (LLM · Pesos Congelados)',
+          format: 'LOGITS / CONSTRAINED',
+          note: 'PUNTO CLAVE: El modelo NO está ejecutando la DB. Solo predice que el token "<tool_call>" tiene probabilidad 0.91.',
+          noteTone: 'green',
+          modelState: 'passive',
+          stateTitle: 'PASIVO (solo calcula probabilidades)',
+          stateSub: 'Pesos congelados θ devuelven logits; tokens ilegales enmascarados a -∞.',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Decisión de tool',
+          kvCached: 0, kvNew: 612, kvGen: 1,
+          latLlm: 132, latSys: 92,
+          logits: [
+            { token: '<tool_call>', prob: 0.914, logit: 16.42 },
+            { token: '{"name":', prob: 0.071, logit: 13.86 },
+            { token: '"Claro" [MASK]', prob: 0.0, logit: -Infinity, masked: true },
+          ],
+          payload: `{
+  "model_state": "PASSIVE_FUNCTION_EVALUATION",
+  "executes_code": false,
+  "top_3_logits_with_fsm_mask": [
+    { "token": "<tool_call>", "logit": 16.42, "prob": 0.914, "allowed": true },
+    { "token": "{\\"name\\":",   "logit": 13.86, "prob": 0.071, "allowed": true },
+    { "token": "Claro",       "logit": "-Infinity", "prob": 0.000, "allowed": false }
+  ]
+}`,
+        },
+        {
+          title: 'Constrained Decoding emite JSON de tool_call',
+          desc: 'Capa 2 decodifica 32 tokens siguiendo la gramática JSON y entrega el texto estructurado al Orquestador. El modelo se detiene con stop_reason: "tool_use".',
+          flowType: 'mcp',
+          flowLabel: 'Tool Call Interceptado',
+          activeNodes: ['layer1', 'layer2', 'layer4'],
+          activeEdges: ['l1-l2', 'l2-l4-mcp'],
+          route: 'Capa 1 → Capa 2 (Constrained) → Capa 4 (Orquestador)',
+          format: 'JSON / TOOL_CALL',
+          note: 'El LLM solo produjo texto JSON. Ahora Capa 4 (código determinista) intercepta ese JSON y decide ejecutarlo.',
+          noteTone: 'amber',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Parser Tool Call)',
+          stateSub: 'Orquestador intercepta tool_call y pausa la inferencia LLM.',
+          iter: '1 / 2', iterSub: 'Vuelta 1: Tool interceptado',
+          kvCached: 0, kvNew: 612, kvGen: 32,
+          latLlm: 390, latSys: 101,
+          payload: `{
+  "stop_reason": "tool_use",
+  "generated_tokens": 32,
+  "assistant_tool_call": {
+    "id": "call_01H9X",
+    "type": "function",
+    "name": "query_sales_db",
+    "arguments": {
+      "quarter": "Q3-2026",
+      "group_by": "region"
+    }
+  }
+}`,
+        },
+        {
+          title: 'Cliente MCP envía petición JSON-RPC 2.0',
+          desc: 'Capa 4 traduce el tool_call a una trama estándar MCP (JSON-RPC 2.0, método tools/call) y la envía al proceso externo Servidor MCP.',
+          flowType: 'mcp',
+          flowLabel: 'MCP · JSON-RPC Request',
+          activeNodes: ['layer4', 'mcp'],
+          activeEdges: ['l4-mcp'],
+          route: 'Capa 4 (Cliente MCP) → Servidor MCP (DB Local)',
+          format: 'JSON-RPC 2.0 / MCP',
+          note: 'MCP estandariza el puente entre cualquier orquestador de IA y cualquier programa real (DB, filesystem, browser).',
+          noteTone: 'amber',
+          modelState: 'mcp',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Protocolo MCP)',
+          stateSub: 'Despacho JSON-RPC 2.0 (tools/call) hacia servidor externo.',
+          iter: '1 / 2', iterSub: 'Ejecución externa MCP',
+          kvCached: 0, kvNew: 612, kvGen: 32,
+          latLlm: 390, latSys: 128,
+          payload: `{
+  "jsonrpc": "2.0",
+  "id": "req-4021",
+  "method": "tools/call",
+  "params": {
+    "name": "query_sales_db",
+    "arguments": {
+      "quarter": "Q3-2026",
+      "group_by": "region"
+    }
+  }
+}`,
+        },
+        {
+          title: 'Programa real ejecuta SQL y responde vía MCP',
+          desc: 'El Servidor MCP valida los parámetros, corre una consulta SQL read-only determinista sobre PostgreSQL/SQLite local y devuelve las cifras reales exactas.',
+          flowType: 'mcp',
+          flowLabel: 'MCP · JSON-RPC Result',
+          activeNodes: ['mcp', 'layer4'],
+          activeEdges: ['mcp-l4'],
+          route: 'Servidor MCP (DB Local) → Capa 4 (Orquestador)',
+          format: 'JSON-RPC 2.0 / RESULT',
+          note: 'Aquí ocurrió el cómputo real sobre los datos: 100% determinista, auditable y fuera de la red neuronal.',
+          noteTone: 'amber',
+          modelState: 'mcp',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (SQL en Programa Real)',
+          stateSub: 'Query SQL ejecutada en 62 ms · 3 regiones devueltas.',
+          iter: '1 / 2', iterSub: 'Retorno desde MCP Server',
+          kvCached: 0, kvNew: 612, kvGen: 32,
+          latLlm: 390, latSys: 194,
+          payload: `{
+  "jsonrpc": "2.0",
+  "id": "req-4021",
+  "result": {
+    "isError": false,
+    "content": [
+      {
+        "type": "text",
+        "text": "{\\"quarter\\":\\"Q3-2026\\",\\"total_usd\\":448600,\\"target_usd\\":420000,\\"yoy_growth_pct\\":14.2,\\"by_region\\":[{\\"region\\":\\"Centro\\",\\"usd\\":212400},{\\"region\\":\\"Norte\\",\\"usd\\":146800},{\\"region\\":\\"Sur\\",\\"usd\\":89400}]}"
+      }
+    ]
+  }
+}`,
+        },
+        {
+          title: 'Vuelta 2 · Retroalimentación del tool_result al prompt',
+          desc: 'El bucle while de Capa 4 avanza a iteración 2/2: guarda el tool_result en Memoria (Capa 3) y re-inyecta el historial acumulado completo en Capa 2.',
+          flowType: 'mcp',
+          flowLabel: 'Vuelta 2 · Retroalimentación',
+          activeNodes: ['layer4', 'layer3', 'layer2'],
+          activeEdges: ['l4-l3-loop', 'l3-l2-loop'],
+          route: 'Capa 4 → Capa 3 (Historial) → Capa 2 (Tokenizador)',
+          format: 'ACCUMULATED PROMPT',
+          note: 'Así "ve" el modelo el resultado de la DB: el Orquestador se lo pega como un bloque <|im_start|>tool en la Vuelta 2.',
+          noteTone: 'amber',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (while loop · iter=2)',
+          stateSub: 'Prompt acumulado: 644 tokens previos + 204 tokens nuevos = 848.',
+          iter: '2 / 2', iterSub: 'Vuelta 2: Síntesis final',
+          kvCached: 644, kvNew: 204, kvGen: 0,
+          latLlm: 390, latSys: 214,
+          payload: `<|im_start|>system
+Sos un analista de datos... [612 tok cacheados]<|im_end|>
+<|im_start|>assistant
+<tool_call>{"name":"query_sales_db","arguments":{"quarter":"Q3-2026","group_by":"region"}}</tool_call><|im_end|>
+<|im_start|>tool
+{"quarter":"Q3-2026","total_usd":448600,"target_usd":420000,"yoy_growth_pct":14.2,"by_region":[{"region":"Centro","usd":212400},{"region":"Norte","usd":146800},{"region":"Sur","usd":89400}]}<|im_end|>
+<|im_start|>assistant
+// -> total_tokens: 848 (644 prefix HIT + 204 nuevos)`,
+        },
+        {
+          title: 'KV Cache Prefix Hit y expansión incremental',
+          desc: 'Capa 1 detecta coincidencia exacta de los primeros 644 tokens en VRAM (Prefix Caching). Solo calcula Prefill de los 204 tokens del tool_result, ampliando la KV Cache a 848 tokens.',
+          flowType: 'input',
+          flowLabel: 'Runtime · KV Cache Hit',
+          activeNodes: ['layer2', 'layer1'],
+          activeEdges: ['l2-l1'],
+          route: 'Capa 2 (Interfaz) → Capa 1 (Runtime GPU)',
+          format: 'KV_CACHE / PREFIX_HIT',
+          note: 'Reutilizar la KV Cache entre vueltas del bucle agéntico reduce drásticamente el TTFT y el costo de GPU.',
+          noteTone: 'cyan',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Prefix Cache HIT 76%)',
+          stateSub: 'Reutilizados 644 tokens · Prefill incremental de 204 tokens (31 ms).',
+          iter: '2 / 2', iterSub: 'Vuelta 2: KV Cache ampliada',
+          kvCached: 644, kvNew: 204, kvGen: 0,
+          latLlm: 421, latSys: 214,
+          payload: `{
+  "phase": "INCREMENTAL_PREFILL (Iteration 2)",
+  "prefix_cache_hit": true,
+  "kv_cache": {
+    "reused_tokens": 644,
+    "newly_computed_tokens": 204,
+    "total_tokens": 848,
+    "vram_mb": 105.2,
+    "compute_saved_pct": 75.9
+  },
+  "ttft_iter2_ms": 31
+}`,
+        },
+        {
+          title: 'Segunda inferencia pasiva con datos reales en contexto',
+          desc: 'El mismo Núcleo con los mismos pesos congelados evalúa los 848 tokens. Ahora los números reales (USD 448,600; +14.2%) están en su KV Cache y guían las probabilidades de salida.',
+          flowType: 'output',
+          flowLabel: 'Núcleo · Logits Vuelta 2',
+          activeNodes: ['layer1', 'core'],
+          activeEdges: ['l1-core', 'core-l1'],
+          route: 'Capa 1 ↔ Núcleo (LLM · Pesos Congelados)',
+          format: 'LOGITS / ITERATION_2',
+          note: 'Observá que ya no elige <tool_call>: dado que el bloque tool ya respondió, la distribución favorece redactar el resumen.',
+          noteTone: 'green',
+          modelState: 'passive',
+          stateTitle: 'PASIVO (solo calcula probabilidades)',
+          stateSub: 'Forward pass Vuelta 2 sobre 848 tokens → logits de resumen.',
+          iter: '2 / 2', iterSub: 'Vuelta 2: Generando texto',
+          kvCached: 644, kvNew: 204, kvGen: 1,
+          latLlm: 468, latSys: 214,
+          logits: [
+            { token: '"Resumen"', prob: 0.781, logit: 15.92 },
+            { token: '"En"', prob: 0.144, logit: 14.23 },
+            { token: '"Las"', prob: 0.056, logit: 13.28 },
+          ],
+          payload: `{
+  "model_state": "PASSIVE_FUNCTION_EVALUATION",
+  "weights_frozen": true,
+  "attention_focus": ["448600", "420000", "Centro: 212400", "+14.2%"],
+  "top_3_next_token_logits": [
+    { "token": "Resumen", "logit": 15.92, "prob": 0.781 },
+    { "token": "En",      "logit": 14.23, "prob": 0.144 },
+    { "token": "Las",     "logit": 13.28, "prob": 0.056 }
+  ]
+}`,
+        },
+        {
+          title: 'Decodificación final y cierre del Agent Loop',
+          desc: 'Capa 2 decodifica 118 tokens en lenguaje natural (stop_reason: "end_turn"). Capa 4 detecta que no hay más tool_calls, fija done = true y sale del bucle while.',
+          flowType: 'output',
+          flowLabel: 'Fin del Bucle Agéntico',
+          activeNodes: ['layer1', 'layer2', 'layer4'],
+          activeEdges: ['l1-l2', 'l2-l4-out', 'tel-l1-l5'],
+          route: 'Capa 1 → Capa 2 (Sampler) → Capa 4 (while done=true)',
+          format: 'ASSISTANT / END_TURN',
+          note: 'El bucle determinista de Capa 4 decide cuándo terminar: en este caso tras 2 iteraciones completas.',
+          noteTone: 'green',
+          modelState: 'deterministic',
+          stateTitle: 'EJECUCIÓN DETERMINISTA (Agent Loop finalizado)',
+          stateSub: 'stop_reason: "end_turn" · 118 tokens · KV total: 966 tok.',
+          iter: '2 / 2', iterSub: 'Bucle completado',
+          kvCached: 644, kvNew: 204, kvGen: 118,
+          latLlm: 1190, latSys: 224,
+          payload: `{
+  "agent_loop": { "iteration": 2, "done": true, "stop_reason": "end_turn" },
+  "generated_tokens": 118,
+  "final_kv_tokens": 966,
+  "draft_response": "Resumen Ventas Q3-2026: La facturación alcanzó USD 448,600 (+6.8% sobre la meta de USD 420,000 y +14.2% interanual). Desglose regional: Centro lideró con USD 212,400 (47.3%), seguido por Norte con USD 146,800 (32.7%) y Sur con USD 89,400 (19.9%)."
+}`,
+        },
+        {
+          title: 'Guardrails de salida, Telemetría y Entrega',
+          desc: 'Capa 5 contrasta las cifras del resumen contra el tool_result real, verifica cero fugas de PII, cierra la traza OpenTelemetry y entrega el resumen al usuario.',
+          flowType: 'telemetry',
+          flowLabel: 'Auditoría + Entrega',
+          activeNodes: ['layer4', 'layer5', 'user'],
+          activeEdges: ['l4-l5', 'l5-user', 'tel-l4-l5'],
+          route: 'Capa 4 → Capa 5 (Guardrails Out + OTel) → Usuario',
+          format: 'OTEL / FINAL_OUTPUT',
+          note: 'Resultado final: un modelo pasivo + 5 capas deterministas + MCP lograron consultar una DB real y producir un resumen auditable.',
+          noteTone: 'violet',
+          modelState: 'deterministic',
+          stateTitle: 'COMPLETADO · Sistema Agéntico Verificado',
+          stateSub: 'Latencia: 1,190 ms GPU LLM + 248 ms Ingeniería/MCP.',
+          iter: '2 / 2', iterSub: 'Finalizado · OK',
+          kvCached: 644, kvNew: 204, kvGen: 118,
+          latLlm: 1190, latSys: 248,
+          payload: `{
+  "trace_id": "tr_mcp_77b201",
+  "guardrails_out": {
+    "numeric_consistency_vs_mcp": "EXACT_MATCH",
+    "pii_redacted": 0,
+    "status": "DELIVERED"
+  },
+  "telemetry_summary": {
+    "agent_iterations": 2,
+    "mcp_tool_calls": 1,
+    "kv_prefix_cache_saved_pct": 75.9,
+    "llm_compute_ms": 1190,
+    "orchestration_and_mcp_ms": 248
+  },
+  "user_output": "Resumen Ventas Q3-2026: USD 448,600 (+6.8% vs meta; +14.2% YoY). Centro: $212,400 · Norte: $146,800 · Sur: $89,400."
+}`,
+        },
+      ],
+    },
+  };
+
+  /* =========================================================================
+     4. APPLICATION STATE
+     ========================================================================= */
+  const state = {
+    mode: 'agent',
+    stepIndex: 0,
+    playing: false,
+    speed: 1,
+    selectedNodeId: 'core',
+    activeTab: 'payload', // 'payload' | 'node'
+    playTimer: null,
+  };
+
+  const initialUrlMode = new URLSearchParams(window.location.search).get('mode');
+  if (initialUrlMode === 'pure' || initialUrlMode === 'rag' || initialUrlMode === 'agent') {
+    state.mode = initialUrlMode;
+  }
+
+  function syncSwitchLink3D() {
+    const link3d = document.getElementById('link-switch-3d');
+    if (link3d) {
+      link3d.setAttribute('href', `../?mode=${state.mode}`);
+    }
+  }
+
+  /* =========================================================================
+     5. SVG BUILDER: NEURAL CORE, BUBBLES, GRAPH EDGES & PARTICLES
+     ========================================================================= */
+  const svgEl = document.getElementById('arch-svg');
+  const gBackdrop = document.getElementById('svg-backdrop');
+  const gSynapses = document.getElementById('svg-synapses');
+  const gEdges = document.getElementById('svg-edges');
+  const gParticles = document.getElementById('svg-particles');
+  const gNodes = document.getElementById('svg-nodes');
+
+  const edgePathMap = new Map();
+  const edgeGlowMap = new Map();
+  const nodeGroupMap = new Map();
+  const synapseMap = new Map();
+
+  // Mini neural cloud state inside the central LLM core
+  let coreNeurons = [];
+  let coreSynapses = [];
+  let corePulses = [];
+
+  function el(tag, attrs = {}, parent = null) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  // Deterministic pseudo-random generator (same mulberry32 spirit as recursos-bulles)
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Compute shell-anchored quadratic bezier path between two circular nodes
+  function buildCurveD(nA, nB, bend = 0, padA = 4, padB = 7) {
+    const dx = nB.x - nA.x;
+    const dy = nB.y - nA.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const nx = -uy;
+    const ny = ux;
+
+    const sx = nA.x + ux * (nA.r + padA);
+    const sy = nA.y + uy * (nA.r + padA);
+    const ex = nB.x - ux * (nB.r + padB);
+    const ey = nB.y - uy * (nB.r + padB);
+
+    const mx = (sx + ex) * 0.5 + nx * bend;
+    const my = (sy + ey) * 0.5 + ny * bend;
+
+    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  }
+
+  function buildBackdrop() {
+    const rand = mulberry32(2026);
+    const cx = NODES.core.x;
+    const cy = NODES.core.y;
+
+    // Soft central deep-blue nebula aura
+    el('circle', { cx, cy, r: 295, fill: 'url(#core-aura)' }, gBackdrop);
+
+    // Subtle concentric architectural rings around the passive core
+    el('circle', { cx, cy, r: 148, class: 'orbit-ring' }, gBackdrop);
+    el('circle', { cx, cy, r: 238, class: 'orbit-ring outer' }, gBackdrop);
+
+    // Perimeter label for the 5-layer boundary vs external world
+    const extZone = el('g', { opacity: '0.86' }, gBackdrop);
+    el('rect', {
+      x: 654, y: 196, width: 184, height: 224, rx: 28,
+      fill: 'rgba(245, 158, 11, 0.04)',
+      stroke: 'rgba(245, 158, 11, 0.28)',
+      'stroke-width': 1.2,
+      'stroke-dasharray': '5 6',
+    }, extZone);
+    const extLbl = el('text', {
+      x: 746, y: 218,
+      fill: '#fbbf24',
+      'font-family': 'var(--font-mono)',
+      'font-size': '9',
+      'font-weight': '600',
+      'letter-spacing': '0.09em',
+      'text-anchor': 'middle',
+      opacity: '0.88',
+    }, extZone);
+    extLbl.textContent = 'MUNDO EXTERNO · MCP';
+
+    // Subtle deep-blue starfield dust
+    for (let i = 0; i < 48; i++) {
+      const x = 18 + rand() * 824;
+      const y = 16 + rand() * 568;
+      const r = 0.7 + rand() * 1.35;
+      const op = 0.14 + rand() * 0.34;
+      const palette = ['#93c5fd', '#38bdf8', '#a5b4fc', '#e0f2fe'];
+      el('circle', {
+        cx: x.toFixed(1),
+        cy: y.toFixed(1),
+        r: r.toFixed(2),
+        fill: palette[i % palette.length],
+        opacity: op.toFixed(2),
+      }, gBackdrop);
+    }
+  }
+
+  // Structural neural-graph filaments radiating from the center core to the 5 layer bubbles
+  function buildCentralGraphSynapses() {
+    const core = NODES.core;
+    const outerIds = ['layer1', 'layer2', 'layer3', 'layer4', 'layer5'];
+    outerIds.forEach((id, idx) => {
+      const target = NODES[id];
+      const bend = idx % 2 === 0 ? 18 : -18;
+      const d = buildCurveD(core, target, bend, 2, 2);
+      const path = el('path', {
+        d,
+        class: 'graph-synapse-base',
+        'data-target': id,
+      }, gSynapses);
+
+      // Port dot on the core perimeter (echoing neuralCloud.js equatorial ports)
+      const dx = target.x - core.x;
+      const dy = target.y - core.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const px = core.x + (dx / dist) * core.r;
+      const py = core.y + (dy / dist) * core.r;
+      const port = el('circle', {
+        cx: px.toFixed(1),
+        cy: py.toFixed(1),
+        r: 3.3,
+        fill: '#60a5fa',
+        stroke: '#e0f2fe',
+        'stroke-width': 1,
+        opacity: 0.75,
+      }, gSynapses);
+
+      synapseMap.set(id, { path, port });
+    });
+  }
+
+  function buildEdges() {
+    EDGES.forEach((edge) => {
+      const nA = NODES[edge.from];
+      const nB = NODES[edge.to];
+      const d = buildCurveD(nA, nB, edge.bend);
+
+      const glow = el('path', {
+        d,
+        class: `flow-edge-glow type-${edge.type}`,
+        'stroke-width': 8,
+      }, gEdges);
+
+      const path = el('path', {
+        d,
+        class: `flow-edge type-${edge.type}`,
+        'stroke-width': edge.type === 'telemetry' ? 1.8 : 2.5,
+        'marker-end': `url(#arrow-${edge.type})`,
+      }, gEdges);
+
+      edgePathMap.set(edge.id, { path, edge });
+      edgeGlowMap.set(edge.id, glow);
+    });
+  }
+
+  // Minimal geometric icons inside outer layer bubbles
+  function appendNodeIcon(parent, id) {
+    const g = el('g', {
+      fill: 'none',
+      stroke: '#cfe6ff',
+      'stroke-width': 1.8,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      opacity: '0.94',
+    }, parent);
+
+    if (id === 'layer5') {
+      // Shield + telemetry wave
+      el('path', { d: 'M 0 -17 L 13 -11 V 0 C 13 9 7 15 0 18 C -7 15 -13 9 -13 0 V -11 Z' }, g);
+      el('path', { d: 'M -6 1 L -2 1 L 0 -4 L 3 5 L 5 1 L 7 1', stroke: '#a78bfa' }, g);
+    } else if (id === 'layer4') {
+      // Agentic feedback loop + router nodes
+      el('path', { d: 'M -12 -4 A 13 13 0 0 1 11 -7', stroke: '#fbbf24' }, g);
+      el('path', { d: 'M 12 4 A 13 13 0 0 1 -11 7', stroke: '#38bdf8' }, g);
+      el('path', { d: 'M 7 -11 L 12 -7 L 7 -3', stroke: '#fbbf24' }, g);
+      el('path', { d: 'M -7 3 L -12 7 L -7 11', stroke: '#38bdf8' }, g);
+      el('circle', { cx: 0, cy: 0, r: 3.5, fill: '#fbbf24', stroke: 'none' }, g);
+    } else if (id === 'layer3') {
+      // Vector DB cylinder + spark
+      el('ellipse', { cx: 0, cy: -11, rx: 12, ry: 4.5 }, g);
+      el('path', { d: 'M -12 -11 V 9 C -12 12 -6.5 14 0 14 C 6.5 14 12 12 12 9 V -11' }, g);
+      el('path', { d: 'M -12 -1 C -12 2 -6.5 4 0 4 C 6.5 4 12 2 12 -1', stroke: '#38bdf8' }, g);
+    } else if (id === 'layer2') {
+      // Token blocks & JSON braces
+      el('path', { d: 'M -7 -12 C -11 -12 -11 -8 -11 -4 C -11 -1 -14 0 -14 0 C -14 0 -11 1 -11 4 C -11 8 -11 12 -7 12' }, g);
+      el('path', { d: 'M 7 -12 C 11 -12 11 -8 11 -4 C 11 -1 14 0 14 0 C 14 0 11 1 11 4 C 11 8 11 12 7 12' }, g);
+      el('rect', { x: -4.5, y: -5.5, width: 9, height: 4, rx: 1.5, fill: '#38bdf8', stroke: 'none' }, g);
+      el('rect', { x: -4.5, y: 1.5, width: 9, height: 4, rx: 1.5, fill: '#34d399', stroke: 'none' }, g);
+    } else if (id === 'layer1') {
+      // GPU Chip + KV Cache bars
+      el('rect', { x: -11, y: -11, width: 22, height: 22, rx: 4 }, g);
+      el('rect', { x: -5, y: -5, width: 10, height: 10, rx: 2, stroke: '#38bdf8' }, g);
+      el('path', { d: 'M -6 -16 V -11 M 0 -16 V -11 M 6 -16 V -11 M -6 11 V 16 M 0 11 V 16 M 6 11 V 16 M -16 -5 H -11 M -16 5 H -11 M 11 -5 H 16 M 11 5 H 16' }, g);
+    } else if (id === 'mcp') {
+      // External DB / Server plug
+      el('rect', { x: -13, y: -12, width: 26, height: 10, rx: 3, stroke: '#fbbf24' }, g);
+      el('rect', { x: -13, y: 2, width: 26, height: 10, rx: 3, stroke: '#fbbf24' }, g);
+      el('circle', { cx: -7, cy: -7, r: 1.7, fill: '#fbbf24', stroke: 'none' }, g);
+      el('circle', { cx: -7, cy: 7, r: 1.7, fill: '#34d399', stroke: 'none' }, g);
+      el('line', { x1: -1, y1: -7, x2: 8, y2: -7, stroke: '#fde68a' }, g);
+      el('line', { x1: -1, y1: 7, x2: 8, y2: 7, stroke: '#fde68a' }, g);
+    } else if (id === 'user') {
+      el('circle', { cx: 0, cy: -6, r: 5.5 }, g);
+      el('path', { d: 'M -10 11 C -10 4 -5.5 1 0 1 C 5.5 1 10 4 10 11' }, g);
+    }
+  }
+
+  // Build organic neural cloud inside the central LLM bubble (inspired by neuralCloud.js)
+  function buildCoreNeuralCloud(parent, r) {
+    const rand = mulberry32(2048);
+    const cloudG = el('g', { class: 'core-neural-cloud' }, parent);
+
+    const count = 18;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    coreNeurons = [];
+    for (let i = 0; i < count; i++) {
+      const rad = Math.sqrt((i + 0.6) / count) * (r * 0.56);
+      const angle = i * golden * 2.1 + (rand() - 0.5) * 0.35;
+      const nx = Math.cos(angle) * rad;
+      const ny = Math.sin(angle) * rad - 10;
+      const nr = 2.3 + rand() * 2.1;
+      const palette = ['#60a5fa', '#38bdf8', '#818cf8', '#34d399', '#93c5fd'];
+      coreNeurons.push({ x: nx, y: ny, r: nr, color: palette[i % palette.length], glow: 0, el: null });
+    }
+
+    // Connect each neuron to 2-3 nearest neighbors with curved dendrite paths
+    const seen = new Set();
+    coreSynapses = [];
+    coreNeurons.forEach((a, i) => {
+      const nearest = coreNeurons
+        .map((b, j) => ({ j, d: i === j ? Infinity : Math.hypot(a.x - b.x, a.y - b.y) }))
+        .sort((u, v) => u.d - v.d)
+        .slice(0, 3);
+      nearest.forEach(({ j }) => {
+        const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const b = coreNeurons[j];
+        const mx = (a.x + b.x) * 0.5 + (rand() - 0.5) * 10;
+        const my = (a.y + b.y) * 0.5 + (rand() - 0.5) * 10;
+        const path = el('path', {
+          d: `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`,
+          fill: 'none',
+          stroke: '#3b82f6',
+          'stroke-width': 1.1,
+          opacity: 0.42,
+        }, cloudG);
+        coreSynapses.push({ a: i, b: j, mx, my, el: path, activity: 0 });
+      });
+    });
+
+    // Neuron spheres
+    coreNeurons.forEach((n) => {
+      n.el = el('circle', {
+        cx: n.x.toFixed(1),
+        cy: n.y.toFixed(1),
+        r: n.r.toFixed(2),
+        fill: n.color,
+        opacity: 0.86,
+      }, cloudG);
+    });
+
+    // 7 reusable synaptic sparks inside the core
+    corePulses = [];
+    for (let i = 0; i < 7; i++) {
+      const dot = el('circle', {
+        cx: 0, cy: 0, r: 2.2,
+        fill: '#e0f2fe',
+        opacity: 0,
+        filter: 'url(#particle-glow)',
+      }, cloudG);
+      corePulses.push({
+        synIdx: i % coreSynapses.length,
+        t: i / 7,
+        forward: i % 2 === 0,
+        el: dot,
+      });
+    }
+  }
+
+  function buildNodes() {
+    Object.values(NODES).forEach((n) => {
+      const outerG = el('g', {
+        class: `node-group node-${n.id}`,
+        transform: `translate(${n.x}, ${n.y})`,
+        tabindex: '0',
+        role: 'button',
+        'aria-label': `${n.title}. Clic para inspeccionar.`,
+      }, gNodes);
+
+      const floatG = el('g', { class: n.floatClass }, outerG);
+      const innerG = el('g', { class: 'node-inner' }, floatG);
+
+      // Halo glow when active
+      el('circle', {
+        cx: 0, cy: 0, r: n.r * 1.55,
+        fill: n.halo,
+        class: 'node-halo',
+      }, innerG);
+
+      // Animated pulse ring (visible only when active)
+      el('circle', {
+        cx: 0, cy: 0, r: n.r + 2,
+        fill: 'none',
+        stroke: n.id === 'mcp' ? '#f59e0b' : n.id === 'core' ? '#34d399' : '#38bdf8',
+        'stroke-width': 2,
+        class: 'active-pulse-ring',
+        'data-pulse-ring': '1',
+        style: 'display:none',
+      }, innerG);
+
+      // Selection indicator ring
+      el('circle', {
+        cx: 0, cy: 0, r: n.r + 7,
+        class: 'node-select-ring',
+      }, innerG);
+
+      // Extra mechanical dashed ring for External MCP Server or Core frozen-weights boundary
+      if (n.id === 'core') {
+        el('circle', {
+          cx: 0, cy: 0, r: n.r + 11,
+          fill: 'none',
+          stroke: 'rgba(52, 211, 153, 0.36)',
+          'stroke-width': 1.2,
+          'stroke-dasharray': '3 5',
+        }, innerG);
+      } else if (n.id === 'mcp') {
+        el('circle', {
+          cx: 0, cy: 0, r: n.r + 8,
+          fill: 'none',
+          stroke: 'rgba(245, 158, 11, 0.48)',
+          'stroke-width': 1.4,
+          'stroke-dasharray': '6 4',
+        }, innerG);
+      }
+
+      // Main translucent neuron-bubble glass orb
+      el('circle', {
+        cx: 0, cy: 0, r: n.r,
+        fill: n.glass,
+        stroke: n.rim,
+        'stroke-width': n.id === 'core' ? 2.6 : 2.1,
+      }, innerG);
+
+      // Inner delicate Fresnel rim
+      el('circle', {
+        cx: 0, cy: 0, r: n.r - 3,
+        fill: 'none',
+        stroke: 'rgba(224, 242, 254, 0.16)',
+        'stroke-width': 1,
+      }, innerG);
+
+      // Glossy soap-bubble specular highlight on upper-left
+      el('ellipse', {
+        cx: (-n.r * 0.3).toFixed(1),
+        cy: (-n.r * 0.34).toFixed(1),
+        rx: (n.r * 0.34).toFixed(1),
+        ry: (n.r * 0.18).toFixed(1),
+        transform: `rotate(-32 ${(-n.r * 0.3).toFixed(1)} ${(-n.r * 0.34).toFixed(1)})`,
+        fill: 'url(#spec-sheen)',
+        'pointer-events': 'none',
+      }, innerG);
+
+      // Content inside the bubble
+      if (n.id === 'core') {
+        buildCoreNeuralCloud(innerG, n.r);
+        el('rect', {
+          x: -56, y: n.r - 27, width: 112, height: 16, rx: 8,
+          fill: 'rgba(7, 14, 31, 0.86)',
+          stroke: 'rgba(52, 211, 153, 0.38)',
+          'stroke-width': 0.8,
+        }, innerG);
+        const coreTag = el('text', { x: 0, y: n.r - 16, class: 'node-core-tag' }, innerG);
+        coreTag.textContent = 'f(x; θ) → logits';
+      } else {
+        appendNodeIcon(innerG, n.id);
+        if (n.id !== 'user') {
+          const tag = el('text', { x: 0, y: -n.r + 16, class: 'node-layer-tag' }, innerG);
+          tag.textContent = n.id === 'mcp' ? 'MCP' : n.layerTag;
+        }
+      }
+
+      // Floating dark-glass pill label below bubble (recursos-bulles style)
+      const pillW = n.id === 'core' ? 168 : n.id === 'user' ? 92 : 162;
+      const pillH = n.id === 'user' ? 28 : 34;
+      const pillY = n.r + (n.id === 'core' ? 14 : 9);
+
+      const pillG = el('g', { transform: `translate(0, ${pillY})` }, innerG);
+      el('rect', {
+        x: -pillW / 2,
+        y: 0,
+        width: pillW,
+        height: pillH,
+        rx: pillH / 2,
+        class: 'bubble-pill-bg',
+      }, pillG);
+
+      const titleText = el('text', {
+        x: 0,
+        y: n.id === 'user' ? 18 : 14.5,
+        class: 'bubble-pill-title',
+      }, pillG);
+      titleText.textContent = n.shortTitle;
+
+      if (n.id !== 'user') {
+        const subText = el('text', {
+          x: 0,
+          y: 26.5,
+          class: 'bubble-pill-sub',
+        }, pillG);
+        subText.textContent = n.shortSub;
+      }
+
+      const selectThis = () => {
+        state.selectedNodeId = n.id;
+        setInspectorTab('node');
+        renderNodeInspector();
+        updateNodeSelectionRings();
+      };
+      outerG.addEventListener('click', selectThis);
+      outerG.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          selectThis();
+        }
+      });
+
+      nodeGroupMap.set(n.id, outerG);
+    });
+  }
+
+  /* =========================================================================
+     6. PARTICLE & CORE NEURAL ANIMATION LOOP (requestAnimationFrame)
+     ========================================================================= */
+  let activeParticles = [];
+
+  function syncActiveParticles(activeEdgeIds) {
+    gParticles.innerHTML = '';
+    activeParticles = [];
+
+    const colorByType = {
+      input: '#7dd3fc',
+      output: '#6ee7b7',
+      mcp: '#fcd34d',
+      telemetry: '#ddd6fe',
+    };
+
+    activeEdgeIds.forEach((edgeId) => {
+      const entry = edgePathMap.get(edgeId);
+      if (!entry) return;
+      const len = entry.path.getTotalLength();
+      const count = entry.edge.type === 'telemetry' ? 2 : 3;
+
+      for (let i = 0; i < count; i++) {
+        const circle = el('circle', {
+          cx: 0, cy: 0,
+          r: entry.edge.type === 'telemetry' ? 3.2 : 4.2,
+          fill: colorByType[entry.edge.type] || '#7dd3fc',
+          filter: 'url(#particle-glow)',
+          opacity: 0.95,
+        }, gParticles);
+        activeParticles.push({
+          path: entry.path,
+          len,
+          phase: i / count,
+          speed: entry.edge.type === 'telemetry' ? 0.38 : 0.56,
+          el: circle,
+        });
+      }
+    });
+  }
+
+  let lastFrame = null;
+  let elapsed = 0;
+
+  function animateFrame(now) {
+    requestAnimationFrame(animateFrame);
+    const dt = lastFrame === null ? 0.016 : Math.min((now - lastFrame) / 1000, 0.08);
+    lastFrame = now;
+    elapsed += dt;
+
+    // 1. Move data particles along exact SVG paths
+    const speedFactor = 0.75 + state.speed * 0.45;
+    for (const p of activeParticles) {
+      p.phase = (p.phase + dt * p.speed * speedFactor) % 1;
+      const pt = p.path.getPointAtLength(p.phase * p.len);
+      p.el.setAttribute('cx', pt.x.toFixed(1));
+      p.el.setAttribute('cy', pt.y.toFixed(1));
+    }
+
+    // 2. Animate central LLM neural cloud (calm passive shimmer; brightens during forward pass)
+    const step = currentStep();
+    const coreFiring = step && step.activeNodes.includes('core');
+    const pulseSpeed = coreFiring ? 1.55 : 0.42;
+
+    for (const syn of coreSynapses) {
+      syn.activity *= Math.exp(-dt * 2.8);
+      const baseOp = coreFiring ? 0.55 : 0.28;
+      const op = Math.min(1, baseOp + syn.activity * 0.6);
+      syn.el.setAttribute('opacity', op.toFixed(2));
+      syn.el.setAttribute('stroke', syn.activity > 0.35 ? (coreFiring ? '#6ee7b7' : '#7dd3fc') : '#3b82f6');
+    }
+
+    for (const sp of corePulses) {
+      sp.t += dt * pulseSpeed;
+      if (sp.t >= 1) {
+        sp.t = 0;
+        sp.synIdx = (sp.synIdx + 5) % coreSynapses.length;
+        sp.forward = !sp.forward;
+      }
+      const s = coreSynapses[sp.synIdx];
+      s.activity = Math.max(s.activity, coreFiring ? 1 : 0.45);
+      const a = coreNeurons[s.a];
+      const b = coreNeurons[s.b];
+      const u = sp.forward ? sp.t : 1 - sp.t;
+      const inv = 1 - u;
+      const x = inv * inv * a.x + 2 * inv * u * s.mx + u * u * b.x;
+      const y = inv * inv * a.y + 2 * inv * u * s.my + u * u * b.y;
+      sp.el.setAttribute('cx', x.toFixed(1));
+      sp.el.setAttribute('cy', y.toFixed(1));
+      sp.el.setAttribute('opacity', coreFiring ? '0.96' : '0.45');
+      sp.el.setAttribute('fill', coreFiring ? '#6ee7b7' : '#93c5fd');
+    }
+  }
+
+  /* =========================================================================
+     7. SYNTAX HIGHLIGHTING FOR LIVE PAYLOADS
+     ========================================================================= */
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function highlightPayload(raw) {
+    const escaped = escapeHtml(raw);
+    return escaped
+      // Comments starting with //
+      .replace(/^(\/\/.*)$/gm, '<span class="tok-comm">$1</span>')
+      // Chat template tags <|im_start|> etc.
+      .replace(/(&lt;\|?[a-zA-Z0-9_\/]+\|?&gt;)/g, '<span class="tok-tag">$1</span>')
+      // JSON keys
+      .replace(/("[^"\\]*(?:\\.[^"\\]*)*")(\s*:)/g, '<span class="tok-key">$1</span>$2')
+      // JSON string values
+      .replace(/(:\s*)("[^"\\]*(?:\\.[^"\\]*)*")/g, '$1<span class="tok-str">$2</span>')
+      // Booleans / null
+      .replace(/\b(true|false|null)\b/g, '<span class="tok-bool">$1</span>')
+      // Numbers
+      .replace(/(:\s*)(-?\d+(?:\.\d+)?)/g, '$1<span class="tok-num">$2</span>');
+  }
+
+  /* =========================================================================
+     8. UI RENDERING & STATE SYNCHRONIZATION
+     ========================================================================= */
+  function currentScenario() {
+    return SCENARIOS[state.mode];
+  }
+
+  function currentStep() {
+    const sc = currentScenario();
+    return sc.steps[Math.min(state.stepIndex, sc.steps.length - 1)];
+  }
+
+  function updateNodeSelectionRings() {
+    nodeGroupMap.forEach((g, id) => {
+      g.classList.toggle('is-selected', id === state.selectedNodeId);
+    });
+  }
+
+  function setInspectorTab(tab) {
+    state.activeTab = tab;
+    const isPayload = tab === 'payload';
+    document.getElementById('tab-payload').classList.toggle('is-active', isPayload);
+    document.getElementById('tab-payload').setAttribute('aria-selected', String(isPayload));
+    document.getElementById('tab-node').classList.toggle('is-active', !isPayload);
+    document.getElementById('tab-node').setAttribute('aria-selected', String(!isPayload));
+    document.getElementById('view-payload').hidden = !isPayload;
+    document.getElementById('view-node').hidden = isPayload;
+  }
+
+  function renderNodeInspector() {
+    const n = NODES[state.selectedNodeId] || NODES.core;
+    document.getElementById('node-title').textContent = n.title;
+    const pill = document.getElementById('node-nature');
+    pill.textContent = n.natureLabel;
+    pill.className = `node-nature-pill ${n.nature}`;
+    document.getElementById('node-summary').textContent = n.summary;
+
+    const list = document.getElementById('node-components');
+    list.innerHTML = '';
+    n.components.forEach(([name, detail]) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<strong>${escapeHtml(name)}:</strong> ${escapeHtml(detail)}`;
+      list.appendChild(li);
+    });
+
+    document.getElementById('node-in').textContent = n.input;
+    document.getElementById('node-out').textContent = n.output;
+    document.getElementById('node-myth').textContent = n.myth;
+  }
+
+  function renderTimeline() {
+    const sc = currentScenario();
+    const wrap = document.getElementById('timeline-dots');
+    wrap.innerHTML = '';
+    sc.steps.forEach((st, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'timeline-dot';
+      if (idx < state.stepIndex) btn.classList.add('is-done');
+      if (idx === state.stepIndex) {
+        btn.classList.add('is-current', `is-${st.flowType}`);
+      }
+      btn.title = `Paso ${idx + 1}: ${st.title}`;
+      btn.setAttribute('aria-label', `Ir al paso ${idx + 1}: ${st.title}`);
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.stepIndex = idx;
+        setInspectorTab('payload');
+        render();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function render() {
+    const sc = currentScenario();
+    const st = currentStep();
+
+    // Header scenario info
+    document.getElementById('scenario-badge').textContent = sc.badge;
+    document.getElementById('scenario-desc').textContent = sc.description;
+    document.getElementById('metrics-mode-tag').textContent = sc.modeTag;
+
+    // Mode buttons & view switcher query param
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.mode === state.mode);
+    });
+    syncSwitchLink3D();
+
+    // Determine visited edges up to current step
+    const visitedEdges = new Set();
+    for (let i = 0; i < state.stepIndex; i++) {
+      sc.steps[i].activeEdges.forEach((eid) => visitedEdges.add(eid));
+    }
+
+    // Update SVG Nodes
+    const scenarioActiveSet = new Set(sc.activeNodes);
+    const stepActiveSet = new Set(st.activeNodes);
+
+    nodeGroupMap.forEach((g, id) => {
+      const inScenario = scenarioActiveSet.has(id);
+      const isActive = stepActiveSet.has(id);
+      g.classList.toggle('is-dimmed', !inScenario);
+      g.classList.toggle('is-active', isActive);
+      const ring = g.querySelector('[data-pulse-ring]');
+      if (ring) ring.style.display = isActive ? '' : 'none';
+    });
+
+    // Update central structural synapses
+    synapseMap.forEach(({ path, port }, targetId) => {
+      const inScenario = scenarioActiveSet.has(targetId);
+      path.classList.toggle('is-dimmed', !inScenario);
+      port.setAttribute('opacity', inScenario ? '0.85' : '0.2');
+    });
+
+    // Update SVG Edges
+    const visibleEdgeSet = new Set(sc.visibleEdges);
+    const activeEdgeSet = new Set(st.activeEdges);
+
+    edgePathMap.forEach(({ path, edge }, id) => {
+      const isVis = visibleEdgeSet.has(id);
+      const isAct = activeEdgeSet.has(id);
+      const isPrev = visitedEdges.has(id) && !isAct;
+      path.classList.toggle('is-inactive', !isVis);
+      path.classList.toggle('is-active', isAct);
+      path.classList.toggle('is-visited', isVis && isPrev);
+      path.setAttribute('stroke-width', isAct ? (edge.type === 'telemetry' ? '2.4' : '3.3') : (edge.type === 'telemetry' ? '1.6' : '2.1'));
+
+      const glow = edgeGlowMap.get(id);
+      if (glow) glow.classList.toggle('is-active', isAct);
+    });
+
+    // Sync animated particles along currently active edges
+    syncActiveParticles(st.activeEdges);
+
+    // Step narrative strip
+    document.getElementById('step-counter').textContent = `Paso ${state.stepIndex + 1} / ${sc.steps.length}`;
+    const flowTag = document.getElementById('step-flow-tag');
+    flowTag.textContent = st.flowLabel;
+    flowTag.className = `step-flow-tag ${st.flowType}`;
+    document.getElementById('step-title').textContent = st.title;
+    document.getElementById('step-desc').textContent = st.desc;
+
+    // Transport buttons state
+    document.getElementById('btn-prev').disabled = state.stepIndex === 0;
+    document.getElementById('btn-next').disabled = state.stepIndex === sc.steps.length - 1;
+
+    // Real-time Metrics
+    const banner = document.getElementById('model-state-banner');
+    banner.className = `model-state-banner state-${st.modelState}`;
+    document.getElementById('model-state-title').textContent = st.stateTitle;
+    document.getElementById('model-state-sub').textContent = st.stateSub;
+
+    document.getElementById('m-iter').textContent = st.iter;
+    document.getElementById('m-iter-sub').textContent = st.iterSub;
+
+    const totalTok = st.kvCached + st.kvNew + st.kvGen;
+    document.getElementById('m-tokens').textContent = `${totalTok.toLocaleString('es-AR')} tok`;
+    document.getElementById('m-tokens-sub').textContent = `de ${MAX_CTX.toLocaleString('es-AR')} max`;
+
+    const totalLat = st.latLlm + st.latSys;
+    document.getElementById('m-latency').textContent = `${totalLat.toLocaleString('es-AR')} ms`;
+    document.getElementById('m-latency-sub').textContent = `LLM ${st.latLlm} · Sys ${st.latSys}`;
+
+    // KV Cache progress bar (scaled visually so 1200 tokens reads clearly while showing real % of 8192)
+    const realPct = ((totalTok / MAX_CTX) * 100).toFixed(1);
+    const vramMb = (totalTok * 0.124).toFixed(1);
+    document.getElementById('kv-ratio').textContent = `${realPct}% · ${vramMb} MB`;
+    const visualScale = 1200; // makes 0..1000 tok richly legible
+    document.getElementById('kv-cached').style.width = `${Math.min(100, (st.kvCached / visualScale) * 100)}%`;
+    document.getElementById('kv-new').style.width = `${Math.min(100, (st.kvNew / visualScale) * 100)}%`;
+    document.getElementById('kv-gen').style.width = `${Math.min(100, (st.kvGen / visualScale) * 100)}%`;
+
+    // Latency breakdown bar
+    if (totalLat > 0) {
+      const llmPct = Math.round((st.latLlm / totalLat) * 100);
+      const sysPct = 100 - llmPct;
+      document.getElementById('lat-llm-bar').style.width = `${llmPct}%`;
+      document.getElementById('lat-sys-bar').style.width = `${sysPct}%`;
+      document.getElementById('lat-split').textContent = `LLM ${llmPct}% · Sys/MCP ${sysPct}%`;
+    } else {
+      document.getElementById('lat-llm-bar').style.width = '0%';
+      document.getElementById('lat-sys-bar').style.width = '0%';
+      document.getElementById('lat-split').textContent = '0% / 0%';
+    }
+
+    // Live Payload Inspector
+    document.getElementById('payload-format-tag').textContent = st.format;
+    document.getElementById('payload-route').textContent = st.route;
+    const noteEl = document.getElementById('payload-note');
+    noteEl.textContent = st.note;
+    noteEl.className = `payload-note tone-${st.noteTone || 'cyan'}`;
+    document.getElementById('payload-code').innerHTML = highlightPayload(st.payload);
+
+    // Optional Logits visual bar chart when step is a Core forward pass
+    const logitsBox = document.getElementById('logits-container');
+    if (st.logits && st.logits.length) {
+      logitsBox.hidden = false;
+      logitsBox.innerHTML = `
+        <div class="logits-box">
+          <div class="logits-title">Distribución de Probabilidades (Softmax sobre Top-3 Logits)</div>
+          ${st.logits.map((item) => `
+            <div class="logit-row">
+              <span class="logit-tok">${escapeHtml(item.token)}</span>
+              <div class="logit-bar-bg">
+                <div class="logit-bar-fill ${item.masked ? 'masked' : ''}" style="width:${Math.max(item.prob * 100, item.masked ? 4 : 2).toFixed(1)}%"></div>
+              </div>
+              <span class="logit-prob">${item.masked ? '0.0%' : `${(item.prob * 100).toFixed(1)}%`}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      logitsBox.hidden = true;
+      logitsBox.innerHTML = '';
+    }
+
+    renderTimeline();
+    updateNodeSelectionRings();
+  }
+
+  /* =========================================================================
+     9. PLAYBACK ENGINE & INTERACTION HANDLERS
+     ========================================================================= */
+  function updatePlayButton() {
+    document.getElementById('btn-play-icon').textContent = state.playing ? '❚❚' : '▶';
+    document.getElementById('btn-play-label').textContent = state.playing ? 'Pausa' : 'Play';
+  }
+
+  function scheduleNextTick() {
+    clearTimeout(state.playTimer);
+    if (!state.playing) return;
+    const baseMs = 2700;
+    state.playTimer = setTimeout(() => {
+      const sc = currentScenario();
+      if (state.stepIndex < sc.steps.length - 1) {
+        state.stepIndex += 1;
+        setInspectorTab('payload');
+        render();
+        scheduleNextTick();
+      } else {
+        stopPlayback();
+      }
+    }, baseMs / state.speed);
+  }
+
+  function startPlayback() {
+    const sc = currentScenario();
+    if (state.stepIndex >= sc.steps.length - 1) {
+      state.stepIndex = 0;
+      render();
+    }
+    state.playing = true;
+    setInspectorTab('payload');
+    updatePlayButton();
+    scheduleNextTick();
+  }
+
+  function stopPlayback() {
+    state.playing = false;
+    clearTimeout(state.playTimer);
+    updatePlayButton();
+  }
+
+  function togglePlayback() {
+    if (state.playing) stopPlayback();
+    else startPlayback();
+  }
+
+  function setMode(mode) {
+    if (!SCENARIOS[mode]) return;
+    stopPlayback();
+    state.mode = mode;
+    state.stepIndex = 0;
+    setInspectorTab('payload');
+    render();
+  }
+
+  function bindEvents() {
+    // Mode buttons & view switcher link
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+    const switchLink3dEl = document.getElementById('link-switch-3d');
+    if (switchLink3dEl) {
+      switchLink3dEl.addEventListener('click', () => syncSwitchLink3D());
+    }
+
+    // Playback transport
+    document.getElementById('btn-play').addEventListener('click', togglePlayback);
+
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      stopPlayback();
+      if (state.stepIndex > 0) {
+        state.stepIndex -= 1;
+        setInspectorTab('payload');
+        render();
+      }
+    });
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      stopPlayback();
+      const sc = currentScenario();
+      if (state.stepIndex < sc.steps.length - 1) {
+        state.stepIndex += 1;
+        setInspectorTab('payload');
+        render();
+      }
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      stopPlayback();
+      state.stepIndex = 0;
+      setInspectorTab('payload');
+      render();
+    });
+
+    // Speed buttons
+    document.querySelectorAll('.speed-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.speed = parseFloat(btn.dataset.speed);
+        document.querySelectorAll('.speed-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        if (state.playing) scheduleNextTick();
+      });
+    });
+
+    // Inspector tabs
+    document.getElementById('tab-payload').addEventListener('click', () => setInspectorTab('payload'));
+    document.getElementById('tab-node').addEventListener('click', () => {
+      setInspectorTab('node');
+      renderNodeInspector();
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (ev) => {
+      if (ev.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+      if (ev.key === ' ') {
+        ev.preventDefault();
+        togglePlayback();
+      } else if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        document.getElementById('btn-next').click();
+      } else if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        document.getElementById('btn-prev').click();
+      } else if (ev.key === 'r' || ev.key === 'R') {
+        document.getElementById('btn-reset').click();
+      } else if (ev.key === '1') {
+        setMode('pure');
+      } else if (ev.key === '2') {
+        setMode('rag');
+      } else if (ev.key === '3') {
+        setMode('agent');
+      }
+    });
+  }
+
+  /* =========================================================================
+     10. BOOTSTRAP
+     ========================================================================= */
+  buildBackdrop();
+  buildCentralGraphSynapses();
+  buildEdges();
+  buildNodes();
+  bindEvents();
+  renderNodeInspector();
+  render();
+  requestAnimationFrame(animateFrame);
+})();
+</script>
+</body>
+</html>

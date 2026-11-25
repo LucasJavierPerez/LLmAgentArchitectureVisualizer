@@ -1,0 +1,7 @@
+{
+  "name": "llm-agent-architecture-visualizer",
+  "compatibility_date": "2026-10-16",
+  "assets": {
+    "directory": "."
+  }
+}

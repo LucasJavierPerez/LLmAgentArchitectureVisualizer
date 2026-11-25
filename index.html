@@ -1,0 +1,2584 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitectura IA 3D · Viaje Espacial por las 5 Capas y MCP</title>
+<meta name="description" content="Exploración espacial interactiva en Three.js y Rapier3D de las 5 capas de ingeniería determinista que rodean a un modelo de IA pasivo y se conectan a software real mediante MCP.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='36%25' cy='32%25' r='68%25'%3E%3Cstop offset='0%25' stop-color='%236ee7b7'/%3E%3Cstop offset='48%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%230b1329'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='url(%23g)' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23a7f3d0' stroke-width='1.6' stroke-dasharray='4 3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23ecfeff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://esm.sh/three@0.174.0",
+    "three/addons/": "https://esm.sh/three@0.174.0/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://esm.sh/@dimforge/rapier3d-compat@0.14.0"
+  }
+}
+</script>
+<style>
+:root {
+  --bg-void: #050914;
+  --panel-bg: rgba(9, 16, 32, 0.84);
+  --panel-bg-solid: rgba(11, 20, 39, 0.94);
+  --border: rgba(125, 178, 255, 0.2);
+  --border-strong: rgba(125, 178, 255, 0.42);
+  --text: #edf4ff;
+  --text-soft: #a3b9de;
+  --text-muted: #6f88b5;
+  --cyan: #38bdf8;
+  --blue: #3b82f6;
+  --green: #34d399;
+  --amber: #f59e0b;
+  --violet: #a78bfa;
+  --ease-bubble: cubic-bezier(0.32, 0.94, 0.6, 1);
+  --font-sans: 'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-void);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* ---------- Fullscreen 3D Canvas ---------- */
+#space-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* ---------- Projected 3D Bubble Labels ---------- */
+#labels-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 10;
+}
+
+.bubble-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 15, 31, 0.86);
+  border: 1px solid rgba(125, 178, 255, 0.3);
+  box-shadow: 0 8px 24px rgba(2, 6, 18, 0.65);
+  transition: opacity 260ms, border-color 240ms, background-color 240ms;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bubble-tag:hover {
+  border-color: rgba(125, 211, 252, 0.78);
+  background: rgba(14, 28, 56, 0.96);
+}
+
+.bubble-tag.is-dimmed { opacity: 0.24; }
+.bubble-tag.is-dimmed:hover { opacity: 0.7; }
+
+.bubble-tag.is-active {
+  border-color: rgba(56, 189, 248, 0.9);
+  background: rgba(12, 30, 62, 0.95);
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.34), 0 8px 24px rgba(2, 6, 18, 0.75);
+}
+
+.bubble-tag.tag-core.is-active {
+  border-color: rgba(52, 211, 153, 0.92);
+  box-shadow: 0 0 24px rgba(52, 211, 153, 0.36);
+}
+
+.bubble-tag.tag-mcp.is-active {
+  border-color: rgba(245, 158, 11, 0.92);
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.36);
+}
+
+.bubble-tag.is-selected {
+  outline: 2px dashed #e0f2fe;
+  outline-offset: 2px;
+}
+
+.bubble-tag-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f3f8ff;
+  line-height: 1.15;
+}
+
+.bubble-tag-sub {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  color: #8da9d8;
+  line-height: 1.15;
+  margin-top: 1px;
+}
+
+/* ---------- Floating HUD Layer ---------- */
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.hud > * { pointer-events: none; }
+.hud-box { pointer-events: auto; }
+
+/* ---------- Top HUD ---------- */
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 36px rgba(2, 6, 18, 0.65);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+}
+
+.brand-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: clamp(1.04rem, 1.55vw, 1.34rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.brand-sub {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-soft);
+}
+
+.brand-sub strong { color: #d7e8ff; font-weight: 600; }
+
+.top-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #0b0f17;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 4px 16px rgba(2, 6, 18, 0.6), inset 0 1px 0 rgba(125, 211, 252, 0.1);
+}
+
+.view-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 240ms var(--ease-bubble), background-color 180ms, color 180ms, border-color 180ms, box-shadow 180ms;
+}
+
+a.view-pill:hover {
+  color: var(--text);
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.34);
+  transform: translateY(-1px);
+}
+
+.view-pill:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.view-pill.is-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.52), rgba(14, 165, 233, 0.44));
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  cursor: default;
+}
+
+.pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(5, 10, 22, 0.85);
+  border: 1px solid var(--border);
+}
+
+.mode-btn, .cam-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.1;
+  transition: transform 240ms var(--ease-bubble), background-color 180ms, color 180ms, border-color 180ms;
+}
+
+.mode-btn:hover, .cam-btn:hover {
+  color: var(--text);
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.mode-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  background: rgba(125, 169, 255, 0.16);
+  color: #93c5fd;
+}
+
+.mode-btn.is-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.48), rgba(14, 116, 144, 0.42));
+  border-color: rgba(56, 189, 248, 0.62);
+  color: #ffffff;
+}
+
+.mode-btn.is-active .mode-num {
+  background: var(--cyan);
+  color: #051121;
+}
+
+.cam-btn.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+}
+
+.action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(16, 29, 58, 0.9);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: transform 240ms var(--ease-bubble), background-color 180ms, border-color 180ms;
+}
+
+.action-pill:hover {
+  transform: scale(1.04);
+  background: rgba(30, 58, 114, 0.95);
+  border-color: rgba(125, 211, 252, 0.7);
+}
+
+.action-pill.pulse-accent {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+
+.action-pill.probe-accent {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
+/* ---------- Flight Hints Chip (Bottom-Left above Console) ---------- */
+.flight-hint {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(7, 13, 27, 0.76);
+  border: 1px solid rgba(125, 178, 255, 0.2);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-soft);
+}
+
+.flight-hint b { color: var(--cyan); font-weight: 600; }
+
+/* ---------- Bottom Flight & Pedagogical Console ---------- */
+.console-bar {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 15px;
+  border-radius: 18px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  box-shadow: 0 14px 40px rgba(2, 6, 18, 0.72);
+  max-width: 960px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 240ms, padding 220ms, max-width 260ms;
+}
+
+.console-bar[data-dir="ida"] { border-left-color: var(--cyan); }
+.console-bar[data-dir="nucleo"] { border-left-color: var(--green); }
+.console-bar[data-dir="mcp-ida"] { border-left-color: var(--amber); }
+.console-bar[data-dir="mcp-vuelta"] { border-left-color: #fb923c; }
+.console-bar[data-dir="reinyecta"] { border-left-color: #818cf8; }
+.console-bar[data-dir="vuelta"] { border-left-color: #34d399; }
+
+/* Round-Trip Phase Breadcrumb Bar */
+.phase-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(125, 178, 255, 0.13);
+}
+
+.phase-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.phase-sep {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: rgba(141, 169, 216, 0.45);
+  user-select: none;
+}
+
+.phase-chip {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 178, 255, 0.16);
+  background: rgba(6, 12, 26, 0.72);
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  transition: background-color 180ms, color 180ms, border-color 180ms, box-shadow 180ms, transform 180ms var(--ease-bubble);
+}
+
+.phase-chip:hover {
+  color: var(--text);
+  border-color: rgba(125, 211, 252, 0.45);
+  transform: translateY(-1px);
+}
+
+.phase-chip.is-done {
+  color: #b8d2f4;
+  border-color: rgba(96, 165, 250, 0.32);
+  background: rgba(20, 40, 78, 0.48);
+}
+
+.phase-chip.is-active {
+  color: #ffffff;
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(14, 116, 144, 0.42);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+}
+.phase-chip.tone-nucleo.is-active {
+  border-color: rgba(52, 211, 153, 0.8);
+  background: rgba(16, 185, 129, 0.32);
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.3);
+}
+.phase-chip.tone-mcp-ida.is-active {
+  border-color: rgba(245, 158, 11, 0.82);
+  background: rgba(180, 83, 9, 0.38);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
+}
+.phase-chip.tone-reinyecta.is-active {
+  border-color: rgba(165, 180, 252, 0.82);
+  background: rgba(79, 70, 229, 0.36);
+  box-shadow: 0 0 14px rgba(129, 140, 248, 0.3);
+}
+.phase-chip.tone-vuelta.is-active {
+  border-color: rgba(110, 231, 183, 0.8);
+  background: rgba(5, 150, 105, 0.34);
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.26);
+}
+
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.step-pill {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.22);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.38);
+}
+
+/* Prominent Color-Coded Direction Badge */
+.dir-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 11px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.2);
+}
+
+.dir-badge.dir-ida {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.24);
+}
+.dir-badge.dir-nucleo {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.7);
+  color: #a7f3d0;
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.28);
+}
+.dir-badge.dir-mcp-ida {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.7);
+  color: #fde68a;
+  box-shadow: 0 0 15px rgba(245, 158, 11, 0.26);
+}
+.dir-badge.dir-mcp-vuelta {
+  background: rgba(249, 115, 22, 0.24);
+  border-color: rgba(251, 146, 60, 0.72);
+  color: #fed7aa;
+  box-shadow: 0 0 15px rgba(251, 146, 60, 0.26);
+}
+.dir-badge.dir-reinyecta {
+  background: rgba(129, 140, 248, 0.24);
+  border-color: rgba(165, 180, 252, 0.68);
+  color: #e0e7ff;
+  box-shadow: 0 0 15px rgba(129, 140, 248, 0.26);
+}
+.dir-badge.dir-vuelta {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(110, 231, 183, 0.65);
+  color: #d1fae5;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.22);
+}
+
+.flow-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.flow-tag.input { background: rgba(56, 189, 248, 0.13); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.34); }
+.flow-tag.output { background: rgba(52, 211, 153, 0.13); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.34); }
+.flow-tag.mcp { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.38); }
+.flow-tag.telemetry { background: rgba(167, 139, 250, 0.15); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.38); }
+
+.step-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #f6faff;
+  line-height: 1.2;
+}
+
+.step-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+  line-height: 1.36;
+}
+
+/* 3-Column Technical Transformation Strip (ENTRA -> PROCESA ESTA CAPA -> SALE) */
+.io-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.18fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(5, 10, 22, 0.82);
+  border: 1px solid rgba(125, 178, 255, 0.18);
+}
+
+.io-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(12, 23, 46, 0.55);
+}
+
+.io-cell.io-proc {
+  background: rgba(22, 42, 80, 0.58);
+  border: 1px solid rgba(96, 165, 250, 0.2);
+}
+
+.io-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.io-cell.io-in .io-kicker { color: #7dd3fc; }
+.io-cell.io-proc .io-kicker { color: #fcd34d; }
+.io-cell.io-out .io-kicker { color: #6ee7b7; }
+
+.io-val {
+  font-size: 0.73rem;
+  line-height: 1.28;
+  color: #e6f0ff;
+  font-weight: 500;
+}
+
+.io-arrow {
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: rgba(125, 211, 252, 0.7);
+  user-select: none;
+}
+
+/* Key Didactic Takeaway Line */
+.takeaway-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: rgba(30, 58, 114, 0.28);
+  border: 1px solid rgba(125, 178, 255, 0.16);
+  font-size: 0.74rem;
+  line-height: 1.32;
+  color: #dbeafe;
+}
+
+.takeaway-kicker {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--cyan);
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 2px;
+}
+
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(18, 33, 64, 0.9);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: transform 220ms var(--ease-bubble), background-color 180ms;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  transform: scale(1.04);
+  background: rgba(31, 56, 104, 0.96);
+}
+
+.ctrl-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+.ctrl-btn.primary {
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #fff;
+  min-width: 92px;
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.38);
+}
+
+.speed-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.speed-btn.is-active {
+  background: rgba(56, 189, 248, 0.24);
+  color: var(--cyan);
+}
+
+.controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.timeline-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.timeline-dot {
+  width: 15px;
+  height: 5px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(125, 169, 255, 0.22);
+  transition: background-color 180ms, width 220ms var(--ease-bubble);
+}
+
+.timeline-dot.is-done { background: rgba(56, 189, 248, 0.52); }
+.timeline-dot.is-current { width: 26px; background: var(--cyan); box-shadow: 0 0 10px rgba(56, 189, 248, 0.75); }
+.timeline-dot.dir-nucleo.is-current { background: var(--green); box-shadow: 0 0 10px rgba(52, 211, 153, 0.75); }
+.timeline-dot.dir-mcp-ida.is-current,
+.timeline-dot.dir-mcp-vuelta.is-current { background: var(--amber); box-shadow: 0 0 10px rgba(245, 158, 11, 0.75); }
+.timeline-dot.dir-reinyecta.is-current { background: #818cf8; box-shadow: 0 0 10px rgba(129, 140, 248, 0.75); }
+.timeline-dot.dir-vuelta.is-current { background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.75); }
+
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.67rem;
+  color: var(--text-soft);
+}
+
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-swatch { width: 15px; border-top: 2.5px solid var(--cyan); }
+.legend-swatch.output { border-color: var(--green); }
+.legend-swatch.mcp { border-color: var(--amber); border-top-style: dashed; }
+.legend-swatch.telemetry { border-color: var(--violet); border-top-style: dotted; border-top-width: 3px; }
+
+.action-pill.space-toggle {
+  border-color: rgba(125, 211, 252, 0.35);
+  background: rgba(11, 22, 45, 0.85);
+  color: #cfe4ff;
+  font-size: 0.73rem;
+}
+.action-pill.space-toggle.is-active {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(14, 116, 144, 0.38);
+  color: #ffffff;
+}
+
+/* Space-only mode keeps transport reachable while clearing the 3D solar system */
+.hud.is-space-only .console-bar .step-desc,
+.hud.is-space-only .console-bar .io-strip,
+.hud.is-space-only .console-bar .takeaway-row,
+.hud.is-space-only .console-bar .legend-row {
+  display: none;
+}
+.hud.is-space-only .console-bar {
+  max-width: 820px;
+  padding: 8px 13px;
+  gap: 5px;
+}
+
+/* ---------- Right Floating Inspector Drawer ---------- */
+.inspector-drawer {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  width: 392px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  transition: transform 320ms var(--ease-bubble), opacity 240ms;
+}
+
+.inspector-drawer.is-collapsed {
+  transform: translateX(calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.panel {
+  border-radius: 18px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 14px 40px rgba(2, 6, 18, 0.68);
+  overflow: hidden;
+}
+
+.metrics-panel {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+}
+
+.panel-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rapier-badge {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.state-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(7, 13, 27, 0.85);
+}
+
+.state-banner.state-passive { border-color: rgba(52, 211, 153, 0.5); background: rgba(14, 48, 46, 0.4); }
+.state-banner.state-deterministic { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 38, 74, 0.46); }
+.state-banner.state-mcp { border-color: rgba(245, 158, 11, 0.55); background: rgba(68, 42, 12, 0.44); }
+
+.state-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+.state-banner.state-passive .state-led { background: var(--green); box-shadow: 0 0 12px var(--green); }
+.state-banner.state-mcp .state-led { background: var(--amber); box-shadow: 0 0 12px var(--amber); }
+
+.state-title { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; color: #f6faff; }
+.state-sub { font-size: 0.71rem; color: var(--text-soft); margin-top: 1px; }
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.metric-box {
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(6, 11, 24, 0.8);
+  border: 1px solid rgba(125, 178, 255, 0.14);
+}
+
+.metric-label { font-family: var(--font-mono); font-size: 0.61rem; text-transform: uppercase; color: var(--text-muted); }
+.metric-val { margin-top: 3px; font-family: var(--font-mono); font-size: 0.92rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric-sub { margin-top: 1px; font-family: var(--font-mono); font-size: 0.62rem; color: var(--text-soft); }
+
+.bar-block { display: flex; flex-direction: column; gap: 4px; }
+.bar-head { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-soft); }
+.bar-head strong { color: #edf4ff; }
+
+.kv-track, .lat-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(5, 10, 22, 0.94);
+  border: 1px solid rgba(125, 178, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+}
+
+.kv-seg-cached { height: 100%; background: linear-gradient(90deg, #1d4ed8, #3b82f6); transition: width 320ms var(--ease-bubble); }
+.kv-seg-new { height: 100%; background: linear-gradient(90deg, #0ea5e9, #38bdf8); transition: width 320ms var(--ease-bubble); }
+.kv-seg-gen { height: 100%; background: linear-gradient(90deg, #10b981, #34d399); transition: width 320ms var(--ease-bubble); }
+.lat-llm { height: 100%; background: var(--green); transition: width 300ms; }
+.lat-sys { height: 100%; background: var(--amber); transition: width 300ms; }
+
+/* ---------- Payload / Node Inspector Card ---------- */
+.inspector-card {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.inspector-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(11, 20, 39, 0.88);
+}
+
+.tab-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.tab-btn.is-active { background: rgba(59, 130, 246, 0.28); color: #f6faff; }
+
+.format-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--cyan);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.inspector-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inspector-body[hidden] { display: none; }
+
+.payload-route { font-family: var(--font-mono); font-size: 0.71rem; color: #cfe3ff; font-weight: 600; }
+
+.payload-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.42;
+  color: var(--text-soft);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(18, 33, 62, 0.68);
+  border-left: 3px solid var(--cyan);
+}
+.payload-note.tone-green { border-left-color: var(--green); }
+.payload-note.tone-amber { border-left-color: var(--amber); }
+.payload-note.tone-violet { border-left-color: var(--violet); }
+
+.code-block {
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.94);
+  border: 1px solid rgba(125, 178, 255, 0.2);
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  line-height: 1.5;
+  color: #d8e7ff;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.tok-key { color: #7dd3fc; }
+.tok-str { color: #86efac; }
+.tok-num { color: #fcd34d; }
+.tok-bool { color: #c4b5fd; }
+.tok-comm { color: #64748b; }
+.tok-tag { color: #fb923c; font-weight: 600; }
+
+.logits-box {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: rgba(6, 12, 24, 0.94);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.logits-title { font-family: var(--font-mono); font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--green); }
+.logit-row { display: grid; grid-template-columns: 104px 1fr 48px; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 0.68rem; }
+.logit-tok { background: rgba(59, 130, 246, 0.18); border: 1px solid rgba(96, 165, 250, 0.26); padding: 2px 5px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logit-bar-bg { height: 6px; border-radius: 999px; background: rgba(125, 169, 255, 0.14); overflow: hidden; }
+.logit-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #34d399); }
+.logit-bar-fill.masked { background: #475569; }
+.logit-prob { text-align: right; color: var(--text-soft); }
+
+.node-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.node-card-title { margin: 0; font-size: 0.96rem; font-weight: 700; }
+.node-pill { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 600; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; flex: none; }
+.node-pill.det { background: rgba(56, 189, 248, 0.16); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.36); }
+.node-pill.passive { background: rgba(52, 211, 153, 0.16); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.36); }
+.node-pill.ext { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.42); }
+.node-summary { margin: 0; font-size: 0.78rem; line-height: 1.48; color: var(--text-soft); }
+.node-kicker { font-family: var(--font-mono); font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-muted); }
+.comp-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.comp-list li { padding: 7px 9px; border-radius: 9px; background: rgba(6, 11, 24, 0.85); border: 1px solid rgba(125, 178, 255, 0.14); font-size: 0.75rem; line-height: 1.38; color: #d6e5ff; }
+.comp-list li strong { color: #fff; font-family: var(--font-mono); font-size: 0.7rem; }
+.node-myth { padding: 8px 10px; border-radius: 10px; background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.28); font-size: 0.75rem; line-height: 1.42; color: #fecdd3; }
+.node-myth strong { display: block; margin-bottom: 2px; font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; color: #fda4af; }
+
+/* ---------- Loading Overlay ---------- */
+.loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle at 50% 45%, #0e1d3b 0%, #050914 70%);
+  transition: opacity 550ms ease;
+}
+.loader-overlay.is-hidden { opacity: 0; pointer-events: none; }
+.loader-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #bae6fd, #3b82f6 52%, #0a1428 100%);
+  box-shadow: 0 0 36px rgba(56, 189, 248, 0.55);
+  animation: pulse-orb 1.4s ease-in-out infinite alternate;
+}
+@keyframes pulse-orb {
+  from { transform: scale(0.92); opacity: 0.8; }
+  to { transform: scale(1.08); opacity: 1; }
+}
+.loader-text { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-soft); letter-spacing: 0.06em; }
+
+/* Scrollbar */
+.inspector-body::-webkit-scrollbar { width: 6px; }
+.inspector-body::-webkit-scrollbar-thumb { background: rgba(125, 178, 255, 0.26); border-radius: 999px; }
+
+@media (max-width: 1020px) {
+  .hud { grid-template-columns: 1fr; }
+  .inspector-drawer {
+    position: fixed;
+    right: 12px;
+    top: 96px;
+    bottom: 12px;
+    z-index: 30;
+  }
+  .flight-hint { display: none; }
+}
+
+@media (max-width: 760px) {
+  .io-strip {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .io-arrow { display: none; }
+}
+
+@media (max-height: 820px) {
+  .console-bar { gap: 5px; padding: 9px 13px; }
+  .step-desc { font-size: 0.75rem; }
+  .io-val { font-size: 0.7rem; }
+}
+</style>
+</head>
+<body>
+<canvas id="space-canvas"></canvas>
+<div id="labels-layer" aria-hidden="false"></div>
+
+<!-- Startup Loader (Initializes Three.js + Rapier3D WASM) -->
+<div class="loader-overlay" id="loader">
+  <div class="loader-orb"></div>
+  <div class="loader-text" id="loader-text">Iniciando sistema solar Three.js + Rapier3D…</div>
+</div>
+
+<!-- Floating HUD -->
+<div class="hud" id="hud-root">
+  <header class="topbar hud-box">
+    <div class="brand">
+      <div class="brand-eyebrow">
+        <span class="brand-dot"></span>
+        <span>Sistema Solar 3D · Ida y Vuelta por las 5 Capas + MCP</span>
+      </div>
+      <h1>Las 5 Capas sobre el Modelo de IA + MCP</h1>
+      <p class="brand-sub">
+        El núcleo LLM es <strong>matemática pasiva (θ congelados)</strong>; seguí qué pasa <strong>→ de ida</strong>, en <strong>⇄ MCP</strong> y <strong>← de vuelta</strong> por cada planeta orbital.
+      </p>
+    </div>
+
+    <div class="top-controls">
+      <nav class="view-switcher" aria-label="Cambiar vista del visualizador">
+        <span class="view-pill is-active" aria-current="page">✦ Universo 3D</span>
+        <a class="view-pill" id="link-switch-2d" href="./basico/" title="Cambiar a la vista Grafo 2D conservando el escenario actual">◈ Grafo 2D</a>
+      </nav>
+
+      <nav class="pill-group" aria-label="Escenarios">
+        <button type="button" class="mode-btn" data-mode="pure"><span class="mode-num">1</span>Puro</button>
+        <button type="button" class="mode-btn" data-mode="rag"><span class="mode-num">2</span>RAG</button>
+        <button type="button" class="mode-btn is-active" data-mode="agent"><span class="mode-num">3</span>Agente + MCP</button>
+      </nav>
+
+      <div class="pill-group" role="group" aria-label="Modo de cámara">
+        <button type="button" class="cam-btn is-active" data-cam="guided" title="La cámara viaja automáticamente de planeta en planeta">Viaje Guiado</button>
+        <button type="button" class="cam-btn" data-cam="ride" title="Acompaña al paquete de datos por el tubo activo">Seguir Paquete</button>
+        <button type="button" class="cam-btn" data-cam="overview" title="Órbita panorámica de todo el sistema solar">Panorámica</button>
+        <button type="button" class="cam-btn" data-cam="free" title="Vuelo libre con mouse + WASD/QE + Shift">Libre</button>
+      </div>
+
+      <button type="button" class="action-pill probe-accent" id="btn-probe" title="Lanza una sonda cinética en Rapier3D (tecla P)">
+        ◎ Sonda
+      </button>
+
+      <button type="button" class="action-pill pulse-accent" id="btn-impulse" title="Lanza una onda física en Rapier3D (tecla F)">
+        ✦ Pulso
+      </button>
+
+      <button type="button" class="action-pill space-toggle" id="btn-toggle-hud" aria-pressed="false" title="Alternar entre vista despejada del espacio e Inspector técnico (tecla H)">
+        ✦ Ver solo espacio
+      </button>
+    </div>
+  </header>
+
+  <div class="flight-hint hud-box" id="flight-hint">
+    <span><b>Arrastrar</b> orbitar</span>
+    <span><b>Rueda</b> zoom</span>
+    <span><b>WASD/QE + Shift</b> volar</span>
+    <span><b>Clic planeta</b> inspeccionar</span>
+    <span><b>F</b> pulso</span>
+    <span><b>P</b> sonda</span>
+    <span><b>H</b> espacio/inspector</span>
+  </div>
+
+  <!-- Bottom Flight & Pedagogical Console -->
+  <section class="console-bar hud-box" id="console-bar" data-dir="ida" aria-label="Consola pedagógica de ida y vuelta">
+    <div class="phase-top-row">
+      <div class="phase-bar" id="phase-bar" role="navigation" aria-label="Fases del recorrido de ida y vuelta"></div>
+      <div class="timeline-dots" id="timeline-dots"></div>
+    </div>
+
+    <div class="step-head">
+      <span class="step-pill" id="step-counter">Paso 1 / 14</span>
+      <span class="dir-badge dir-ida" id="step-dir-badge">→ DE IDA · Hacia el Núcleo</span>
+      <span class="flow-tag telemetry" id="step-flow-tag">Guardrails Entrada</span>
+      <h2 class="step-title" id="step-title">—</h2>
+    </div>
+
+    <p class="step-desc" id="step-desc">—</p>
+
+    <div class="io-strip" aria-label="Transformación de datos en este paso">
+      <div class="io-cell io-in">
+        <span class="io-kicker">1 · Entra</span>
+        <span class="io-val" id="io-in">—</span>
+      </div>
+      <span class="io-arrow" aria-hidden="true">→</span>
+      <div class="io-cell io-proc">
+        <span class="io-kicker">2 · Procesa esta capa</span>
+        <span class="io-val" id="io-proc">—</span>
+      </div>
+      <span class="io-arrow" aria-hidden="true">→</span>
+      <div class="io-cell io-out">
+        <span class="io-kicker">3 · Sale</span>
+        <span class="io-val" id="io-out">—</span>
+      </div>
+    </div>
+
+    <div class="takeaway-row">
+      <span class="takeaway-kicker">Clave didáctica</span>
+      <span id="step-takeaway">—</span>
+    </div>
+
+    <div class="controls-row">
+      <div class="transport">
+        <button type="button" class="ctrl-btn primary" id="btn-play">
+          <span id="btn-play-icon">▶</span>
+          <span id="btn-play-label">Viajar</span>
+        </button>
+        <button type="button" class="ctrl-btn" id="btn-prev" title="Paso anterior (←)">← Anterior</button>
+        <button type="button" class="ctrl-btn" id="btn-next" title="Paso siguiente (→)">Siguiente →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset" title="Reiniciar (R)">↺ Reiniciar</button>
+      </div>
+
+      <div class="controls-right">
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-swatch"></span>Ida / Contexto</span>
+          <span class="legend-item"><span class="legend-swatch output"></span>Vuelta / Logits</span>
+          <span class="legend-item"><span class="legend-swatch mcp"></span>Loop / MCP</span>
+          <span class="legend-item"><span class="legend-swatch telemetry"></span>Guardrails / OTel</span>
+        </div>
+
+        <div class="pill-group" role="group" aria-label="Velocidad">
+          <button type="button" class="speed-btn" data-speed="0.5">0.5x</button>
+          <button type="button" class="speed-btn is-active" data-speed="1">1x</button>
+          <button type="button" class="speed-btn" data-speed="2">2x</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right Collapsible Technical Inspector -->
+  <aside class="inspector-drawer hud-box" id="inspector-drawer" aria-label="Inspector técnico en tiempo real">
+    <section class="panel metrics-panel">
+      <div class="panel-kicker">
+        <span>Telemetría en Vivo</span>
+        <span class="rapier-badge" id="rapier-status">Rapier3D · 0-G Activo</span>
+      </div>
+
+      <div class="state-banner state-deterministic" id="state-banner">
+        <span class="state-led"></span>
+        <div>
+          <div class="state-title" id="state-title">EJECUCIÓN DETERMINISTA</div>
+          <div class="state-sub" id="state-sub">—</div>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Agent Loop</div>
+          <div class="metric-val" id="m-iter">1 / 2</div>
+          <div class="metric-sub" id="m-iter-sub">Vuelta 1</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Contexto KV</div>
+          <div class="metric-val" id="m-tokens">0 tok</div>
+          <div class="metric-sub">de 8,192 max</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Latencia</div>
+          <div class="metric-val" id="m-latency">0 ms</div>
+          <div class="metric-sub" id="m-latency-sub">LLM 0 · Sys 0</div>
+        </div>
+      </div>
+
+      <div class="bar-block">
+        <div class="bar-head">
+          <span>KV Cache (Prefix + Nuevo + Decode)</span>
+          <strong id="kv-ratio">0% · 0 MB</strong>
+        </div>
+        <div class="kv-track">
+          <div class="kv-seg-cached" id="kv-cached" style="width:0%"></div>
+          <div class="kv-seg-new" id="kv-new" style="width:0%"></div>
+          <div class="kv-seg-gen" id="kv-gen" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="bar-block">
+        <div class="bar-head">
+          <span>Cómputo LLM vs. Software / MCP</span>
+          <strong id="lat-split">0% / 0%</strong>
+        </div>
+        <div class="lat-track">
+          <div class="lat-llm" id="lat-llm-bar" style="width:0%"></div>
+          <div class="lat-sys" id="lat-sys-bar" style="width:0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel inspector-card">
+      <div class="inspector-tabs">
+        <div class="pill-group" role="tablist">
+          <button type="button" class="tab-btn is-active" id="tab-payload" role="tab" aria-selected="true">Payload en Vivo</button>
+          <button type="button" class="tab-btn" id="tab-node" role="tab" aria-selected="false">Nodo 3D</button>
+        </div>
+        <span class="format-tag" id="payload-format-tag">JSON</span>
+      </div>
+
+      <div class="inspector-body" id="view-payload">
+        <span class="payload-route" id="payload-route">—</span>
+        <p class="payload-note" id="payload-note">—</p>
+        <div id="logits-container" hidden></div>
+        <pre class="code-block" id="payload-code"></pre>
+      </div>
+
+      <div class="inspector-body" id="view-node" hidden>
+        <div class="node-card-head">
+          <h3 class="node-card-title" id="node-title">—</h3>
+          <span class="node-pill det" id="node-nature">Determinista</span>
+        </div>
+        <p class="node-summary" id="node-summary"></p>
+        <div class="node-kicker">Componentes Internos</div>
+        <ul class="comp-list" id="node-components"></ul>
+        <div class="node-myth">
+          <strong>Desmitificación</strong>
+          <span id="node-myth"></span>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { createSpaceVisuals } from './scene-visuals.js';
+import { createPhysicsAndFlight } from './physics-flight.js';
+
+/* ============================================================================
+   1. ARCHITECTURE DATA (6 Mandatory Nodes + User + External MCP Station)
+   ============================================================================ */
+const NODES = {
+  core: {
+    id: 'core',
+    shortTitle: 'Núcleo · LLM (θ)',
+    shortSub: 'Pesos congelados · Logits',
+    title: 'Núcleo — Modelo de IA (Pesos congelados)',
+    pos: [0, 0, 0],
+    radius: 2.8,
+    tint: 0x34d399,
+    dynamic: false,
+    nature: 'passive',
+    natureLabel: 'Función Matemática Pasiva',
+    summary: 'Estrella central del sistema: red neuronal Transformer / MoE con pesos congelados en VRAM. Solo recibe tensores y devuelve logits (probabilidades del próximo token). No recuerda sesiones, no ejecuta código ni accede a bases de datos.',
+    components: [
+      ['Embeddings + RoPE', 'Proyecta token IDs en vectores densos con posición relativa.'],
+      ['Multi-Head Attention', 'Atiende sobre las claves y valores almacenados en la KV Cache.'],
+      ['FFN / Mixture of Experts', 'Transformaciones matriciales sobre parámetros congelados θ.'],
+      ['LM Head → Logits', 'Emite un puntaje por cada token del vocabulario (~128k).'],
+    ],
+    myth: 'El modelo nunca "ejecuta" SQL ni "recuerda" archivos privados: solo evalúa f(tokens; θ) → probabilidades.',
+  },
+  layer1: {
+    id: 'layer1',
+    shortTitle: 'Capa 1 · Runtime',
+    shortSub: 'GPU · VRAM · KV Cache',
+    title: 'Capa 1 — Runtime de Inferencia (GPU & KV Cache)',
+    pos: [4.6, -2.2, 7.8],
+    radius: 1.7,
+    tint: 0x38bdf8,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Ingeniería de Sistemas',
+    summary: 'Órbita interior junto al Núcleo: motor de inferencia (vLLM, TensorRT-LLM, llama.cpp) sobre GPU/APU. De ida carga y reutiliza la KV Cache (Prefix Caching); de vuelta alimenta cada paso de decodificación.',
+    components: [
+      ['KV Cache en VRAM', 'Crece en cada iteración y reutiliza prefijos entre vueltas agénticas.'],
+      ['Kernels GPU (CUDA/Metal)', 'Ejecuta FlashAttention y GEMM a máxima saturación de ancho de banda.'],
+      ['Cuantización & Batching', 'Reduce memoria de pesos congelados y multiplexa peticiones.'],
+    ],
+    myth: 'La velocidad (TTFT/TPOT) y el ahorro del 76% en la Vuelta 2 son ingeniería de sistemas en Capa 1.',
+  },
+  layer2: {
+    id: 'layer2',
+    shortTitle: 'Capa 2 · Interfaz',
+    shortSub: 'BPE · Sampler · FSM',
+    title: 'Capa 2 — Interfaz de Datos (BPE, Sampler & FSM)',
+    pos: [-10.6, -2.6, 8.8],
+    radius: 1.7,
+    tint: 0x60a5fa,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Software Determinista',
+    summary: 'Puente traductor: de ida convierte texto humano y esquemas en Token IDs enteros mediante BPE + Chat Template; de vuelta muestrea logits y fuerza JSON válido mediante Constrained Decoding (FSM).',
+    components: [
+      ['Tokenizador BPE (Ida / Vuelta)', 'Segmentación determinista de texto en IDs enteros y detokenización inversa.'],
+      ['Chat Template', 'Delimitadores de rol (<|im_start|>system, user, assistant, tool).'],
+      ['Sampler + Constrained Decoding', 'Enmascara a -∞ los logits ilegales para garantizar tool_call JSON válido.'],
+    ],
+    myth: 'El JSON estructurado de un tool_call no es intuición del modelo: la máscara gramatical prohíbe tokens inválidos.',
+  },
+  layer3: {
+    id: 'layer3',
+    shortTitle: 'Capa 3 · Memoria / RAG',
+    shortSub: 'Embeddings · Reranker',
+    title: 'Capa 3 — Memoria Externa y RAG',
+    pos: [-16.5, 2.2, -5.8],
+    radius: 1.75,
+    tint: 0x38bdf8,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Memoria Externa',
+    summary: 'Planeta de memoria: de ida recupera fragmentos documentales (BM25 + HNSW + Reranker) e historial de sesión; en bucles agénticos persiste cada tool_result para re-inyectarlo al núcleo.',
+    components: [
+      ['Búsqueda Híbrida + Reranker', 'Selecciona los fragmentos más relevantes antes de tokenizar.'],
+      ['Session State Store', 'Persiste turnos previos y bloques tool_result entre vueltas.'],
+    ],
+    myth: 'RAG no entrena ni modifica los pesos del LLM: simplemente pega texto relevante dentro del prompt.',
+  },
+  layer4: {
+    id: 'layer4',
+    shortTitle: 'Capa 4 · Orquestación',
+    shortSub: 'while loop · MCP Client',
+    title: 'Capa 4 — Orquestación Agéntica y Cliente MCP',
+    pos: [9.8, 5.2, -15.4],
+    radius: 1.95,
+    tint: 0xf59e0b,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Control Agéntico',
+    summary: 'Centro de control del viaje: de ida inyecta el catálogo de herramientas en el prompt; de vuelta intercepta tool_calls, sale al exterior vía JSON-RPC 2.0 (MCP) y decide si re-invocar al núcleo o cerrar el while loop.',
+    components: [
+      ['Bucle Agéntico (while)', 'Re-invoca al modelo tras cada herramienta hasta recibir end_turn.'],
+      ['Gestor de Tool Calling', 'Parsea el JSON emitido como texto y valida permisos.'],
+      ['Cliente MCP (JSON-RPC 2.0)', 'Descubre tools/list y ejecuta tools/call sobre servidores externos.'],
+    ],
+    myth: 'La agencia es un bucle while determinista rodeando a una función pasiva de predicción de tokens.',
+  },
+  layer5: {
+    id: 'layer5',
+    shortTitle: 'Capa 5 · Seguridad',
+    shortSub: 'Guardrails · Cache · OTel',
+    title: 'Capa 5 — Seguridad, Guardrails y Observabilidad',
+    pos: [-6.8, 6.2, 18.8],
+    radius: 1.8,
+    tint: 0xa78bfa,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Gateway & Observabilidad',
+    summary: 'Frontera orbital: de ida audita prompt injection, PII y caché semántica; de vuelta verifica consistencia numérica (grounding) frente a MCP y cierra la traza OpenTelemetry.',
+    components: [
+      ['Guardrails In / Out', 'Filtra ataques, PII y valida consistencia numérica contra resultados MCP.'],
+      ['Caché Semántica', 'Responde consultas equivalentes sin consumir GPU.'],
+      ['Observabilidad (OTel)', 'Mide TTFT, TPOT, latencia LLM vs. red/MCP y auditoría completa.'],
+    ],
+    myth: 'La seguridad en producción se impone en esta capa determinista, no pidiéndoselo al prompt.',
+  },
+  mcp: {
+    id: 'mcp',
+    shortTitle: 'MCP Server · DB',
+    shortSub: 'Programa Real · JSON-RPC',
+    title: 'Servidor MCP Externo — Base de Datos Real',
+    pos: [25.8, 2.4, -9.8],
+    radius: 2.05,
+    tint: 0xf59e0b,
+    dynamic: true,
+    nature: 'ext',
+    natureLabel: 'Software Externo Real',
+    summary: 'Estación orbital externa bajo Model Context Protocol (MCP): recibe llamadas JSON-RPC 2.0 desde Capa 4, ejecuta SQL real read-only en su motor local y devuelve filas exactas.',
+    components: [
+      ['Protocolo MCP (JSON-RPC 2.0)', 'Interfaz estándar tools/list y tools/call desacoplada del LLM.'],
+      ['Motor SQL Read-Only', 'Ejecuta queries parametrizadas sobre sales_q3 de forma determinista.'],
+    ],
+    myth: 'El LLM jamás toca la base de datos: este proceso externo corre el SQL y devuelve JSON al Orquestador.',
+  },
+  user: {
+    id: 'user',
+    shortTitle: 'Usuario',
+    shortSub: 'Prompt & Respuesta',
+    title: 'Usuario — Origen de Ida y Destino de Vuelta',
+    pos: [-19.8, 8.6, 20.6],
+    radius: 1.3,
+    tint: 0x7dd3fc,
+    dynamic: true,
+    nature: 'det',
+    natureLabel: 'Origen / Destino',
+    summary: 'Punto de partida y llegada en la periferia del sistema solar: emite el prompt en lenguaje natural (ida) y recibe la síntesis verificada (vuelta) tras el recorrido completo.',
+    components: [
+      ['Prompt UTF-8 (Ida)', 'Texto humano sin estructura ni acceso directo a sistemas internos.'],
+      ['Respuesta Auditada (Vuelta)', 'Resultado final verificado por Guardrails de salida.'],
+    ],
+    myth: 'Lo que parece una sola IA respondiendo es en realidad un viaje de ida y vuelta por software determinista.',
+  },
+};
+
+/* Proporcional al sistema solar expandido: lift entre 2.8 y 5.0 con signos opuestos en pares IDA vs VUELTA */
+const EDGES = [
+  { id: 'user-l2', from: 'user', to: 'layer2', type: 'input', lift: 3.4 },
+  { id: 'l2-user', from: 'layer2', to: 'user', type: 'output', lift: -3.6 },
+  { id: 'user-l5', from: 'user', to: 'layer5', type: 'input', lift: 2.8 },
+  { id: 'l5-user', from: 'layer5', to: 'user', type: 'output', lift: -2.8 },
+  { id: 'l5-l3', from: 'layer5', to: 'layer3', type: 'input', lift: 3.6 },
+  { id: 'l5-l4', from: 'layer5', to: 'layer4', type: 'input', lift: 3.4 },
+  { id: 'l4-l5', from: 'layer4', to: 'layer5', type: 'output', lift: -3.4 },
+  { id: 'l4-l3', from: 'layer4', to: 'layer3', type: 'input', lift: 3.6 },
+  { id: 'l4-l3-loop', from: 'layer4', to: 'layer3', type: 'mcp', lift: -3.6 },
+  { id: 'l3-l2', from: 'layer3', to: 'layer2', type: 'input', lift: 3.0 },
+  { id: 'l3-l2-loop', from: 'layer3', to: 'layer2', type: 'mcp', lift: -3.0 },
+  { id: 'l2-l1', from: 'layer2', to: 'layer1', type: 'input', lift: -2.8 },
+  { id: 'l1-l2', from: 'layer1', to: 'layer2', type: 'output', lift: 2.8 },
+  { id: 'l1-core', from: 'layer1', to: 'core', type: 'input', lift: 3.0 },
+  { id: 'core-l1', from: 'core', to: 'layer1', type: 'output', lift: -3.0 },
+  { id: 'l2-l5', from: 'layer2', to: 'layer5', type: 'output', lift: 3.4 },
+  { id: 'l2-l4-mcp', from: 'layer2', to: 'layer4', type: 'mcp', lift: -4.4 },
+  { id: 'l2-l4-out', from: 'layer2', to: 'layer4', type: 'output', lift: 4.4 },
+  { id: 'l4-mcp', from: 'layer4', to: 'mcp', type: 'mcp', lift: 4.2 },
+  { id: 'mcp-l4', from: 'mcp', to: 'layer4', type: 'mcp', lift: -4.2 },
+  { id: 'tel-l1-l5', from: 'layer1', to: 'layer5', type: 'telemetry', lift: 4.6 },
+  { id: 'tel-l4-l5', from: 'layer4', to: 'layer5', type: 'telemetry', lift: 5.0 },
+  { id: 'tel-l3-l5', from: 'layer3', to: 'layer5', type: 'telemetry', lift: -3.4 },
+];
+
+const FLOW_COLORS = {
+  input: 0x38bdf8,
+  output: 0x34d399,
+  mcp: 0xf59e0b,
+  telemetry: 0xa78bfa,
+};
+
+const MAX_CTX = 8192;
+
+const SCENARIOS = {
+  pure: {
+    id: 'pure',
+    activeNodes: ['user', 'layer2', 'layer1', 'core'],
+    visibleEdges: ['user-l2', 'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-user'],
+    phases: [
+      { id: 'ida', label: '→ IDA: Prompt→Tokens', steps: [0, 1], tone: 'ida' },
+      { id: 'nucleo', label: '✦ NÚCLEO: Logits (θ)', steps: [2], tone: 'nucleo' },
+      { id: 'salida', label: '← VUELTA: Sin Datos', steps: [3], tone: 'vuelta' },
+    ],
+    steps: [
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida directa: prompt crudo sin memoria ni herramientas',
+        desc: 'El texto del usuario sale rumbo a Capa 2 (Interfaz de Datos) saltándose Seguridad, RAG y Orquestación: viaja sin contexto externo.',
+        ioTransform: {
+          in: 'Texto UTF-8 crudo del usuario',
+          process: 'Recepción directa en Capa 2 (sin Guardrails, RAG ni MCP)',
+          out: 'String plano listo para Chat Template',
+        },
+        keyTakeaway: 'De ida en un modelo puro no se adjunta ningún dato privado ni catálogo de herramientas: el prompt viaja completamente aislado.',
+        flowType: 'input', flowLabel: 'Entrada / Texto Crudo',
+        activeNodes: ['user', 'layer2'], activeEdges: ['user-l2'],
+        focus: ['user', 'layer2'], camOffset: [-6.5, 5.2, 20.5],
+        route: 'Usuario → Capa 2 (Interfaz)', format: 'TEXT / UTF-8', noteTone: 'cyan',
+        note: 'Sin capas externas, el viaje de ida no aporta ni documentos ni acceso a bases de datos.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA', stateSub: 'Recepción de texto UTF-8 en Capa 2.',
+        iter: '—', iterSub: 'Sin bucle', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 4,
+        payload: `"Consultá las ventas del último trimestre en la DB local y generá un resumen."`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida: Tokenización BPE de palabras a números enteros',
+        desc: 'Capa 2 envuelve el texto en el Chat Template, lo segmenta en 34 Token IDs enteros y los envía por el tubo de ida hacia el Runtime GPU (Capa 1).',
+        ioTransform: {
+          in: 'Prompt envuelto en <|im_start|>user',
+          process: 'Tokenizador BPE traduce sub-palabras a 34 IDs enteros',
+          out: 'Tensor input_ids[34] hacia VRAM (Capa 1)',
+        },
+        keyTakeaway: 'El modelo neuronal jamás lee letras: de ida, código determinista convierte todo texto en vectores de enteros.',
+        flowType: 'input', flowLabel: 'Pre-procesamiento BPE',
+        activeNodes: ['layer2', 'layer1'], activeEdges: ['l2-l1'],
+        focus: ['layer2', 'layer1'], camOffset: [-1.8, 3.8, 19.5],
+        route: 'Capa 2 → Capa 1 (Runtime)', format: 'TOKENS / BPE', noteTone: 'cyan',
+        note: 'El tubo de ida (azul) lleva enteros hacia la VRAM de la GPU.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA', stateSub: 'Tokenizador BPE genera 34 IDs.',
+        iter: '—', iterSub: 'Sin bucle', kvCached: 0, kvNew: 34, kvGen: 0, latLlm: 0, latSys: 11,
+        payload: `{\n  "chat_template": "<|im_start|>user\\nConsultá las ventas...<|im_end|>\\n<|im_start|>assistant\\n",\n  "token_count": 34,\n  "input_ids": [128006, 882, 198, 41290, 2948, 2504, 15460, 41892, 1692, ...]\n}`,
+      },
+      {
+        direction: 'nucleo',
+        directionLabel: '✦ EN EL NÚCLEO · Cálculo Pasivo (θ)',
+        title: 'Centro del viaje: Forward Pass pasivo sobre pesos congelados',
+        desc: 'En el Núcleo solar, los 34 tokens entran por el arco de ida (+3.0) y salen como logits por el arco opuesto (-3.0): cero acceso a red o SQL.',
+        ioTransform: {
+          in: '34 token IDs cargados en KV Cache (Capa 1)',
+          process: 'Álgebra matricial pasiva f(tokens; θ) con pesos congelados',
+          out: '128k logits de probabilidad ("No": 74.2%)',
+        },
+        keyTakeaway: 'En el corazón del sistema solo hay multiplicación de matrices pasiva: como nadie inyectó ventas de ida, el logit más alto es decir "No".',
+        flowType: 'output', flowLabel: 'Núcleo · Logits',
+        activeNodes: ['layer1', 'core'], activeEdges: ['l1-core', 'core-l1'],
+        focus: ['core'], camOffset: [4.2, 3.2, 14.2],
+        route: 'Capa 1 ⇄ Núcleo (Pesos Congelados)', format: 'LOGITS / FLOAT32', noteTone: 'green',
+        note: 'Observá los dos arcos separados entre Capa 1 y Núcleo: azul de ida (tensores) y verde de vuelta (logits).',
+        modelState: 'passive', stateTitle: 'PASIVO (solo calcula probabilidades)', stateSub: 'Pesos congelados θ → vector de logits.',
+        iter: '—', iterSub: 'Sin bucle', kvCached: 0, kvNew: 34, kvGen: 1, latLlm: 52, latSys: 11,
+        logits: [
+          { token: '"No"', prob: 0.742 },
+          { token: '"Lo"', prob: 0.168 },
+          { token: '"Según"', prob: 0.051 },
+        ],
+        payload: `{\n  "model_execution": "PASSIVE_MATRIX_MULTIPLY",\n  "weights_mutated": false,\n  "external_io_access": false,\n  "top_3_logits": [\n    { "text": "No", "prob": 0.742 },\n    { "text": "Lo", "prob": 0.168 },\n    { "text": "Según", "prob": 0.051 }\n  ]\n}`,
+      },
+      {
+        direction: 'vuelta',
+        directionLabel: '← DE VUELTA · Hacia el Usuario',
+        title: 'Vuelta directa: detokenización y limitación expuesta',
+        desc: 'Por los tubos verdes de regreso, Capa 2 muestrea 38 tokens y los convierte a texto humano: sin capas 3, 4 ni MCP, el modelo no conoce tu DB.',
+        ioTransform: {
+          in: 'Flujo de logits desde GPU (Capa 1)',
+          process: 'Sampler selecciona 38 IDs + Detokenizador BPE arma UTF-8',
+          out: 'Texto final explicando que no tiene acceso a la DB',
+        },
+        keyTakeaway: 'De vuelta comprobamos por qué existen las 5 capas: un LLM desnudo solo completa texto según sus pesos congelados de entrenamiento.',
+        flowType: 'output', flowLabel: 'Respuesta Final',
+        activeNodes: ['layer1', 'layer2', 'user'], activeEdges: ['l1-l2', 'l2-user'],
+        focus: ['layer2', 'user'], camOffset: [-5.5, 6.4, 22.0],
+        route: 'Capa 1 → Capa 2 → Usuario', format: 'TEXT / RESPONSE', noteTone: 'green',
+        note: 'Conclusión Modo 1: los tubos verdes de vuelta regresan sin datos reales porque de ida no hubo ni RAG ni MCP.',
+        modelState: 'deterministic', stateTitle: 'COMPLETADO · Modelo Puro', stateSub: '38 tokens decodificados · Sin datos privados.',
+        iter: '—', iterSub: 'Finalizado', kvCached: 0, kvNew: 34, kvGen: 38, latLlm: 410, latSys: 18,
+        payload: `"No tengo acceso a tu base de datos local ni a información privada de tu empresa. Pegá los datos aquí para redactar el resumen."`,
+      },
+    ],
+  },
+
+  rag: {
+    id: 'rag',
+    activeNodes: ['user', 'layer5', 'layer3', 'layer2', 'layer1', 'core'],
+    visibleEdges: ['user-l5', 'l5-l3', 'l3-l2', 'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-l5', 'l5-user', 'tel-l1-l5', 'tel-l3-l5'],
+    phases: [
+      { id: 'ida', label: '→ IDA: Guardrails + RAG', steps: [0, 1, 2], tone: 'ida' },
+      { id: 'nucleo', label: '✦ NÚCLEO: Atención + Logits', steps: [3], tone: 'nucleo' },
+      { id: 'salida', label: '← VUELTA: Grounding→Usuario', steps: [4], tone: 'vuelta' },
+    ],
+    steps: [
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Órbita 5): Guardrails de entrada y Caché Semántica',
+        desc: 'El prompt entra primero al planeta Capa 5: código determinista filtra ataques de prompt injection, PII y consulta la caché semántica.',
+        ioTransform: {
+          in: 'Pregunta UTF-8 sobre devoluciones y KPIs Q3',
+          process: 'Clasificador Injection (0.02 PASS) + PII (0) + Cache Lookup',
+          out: 'Consulta autorizada (ALLOW · Cache MISS) hacia RAG',
+        },
+        keyTakeaway: 'De ida, la primera defensa ocurre afuera del modelo: Capa 5 bloquea abusos o responde desde caché sin tocar la GPU.',
+        flowType: 'telemetry', flowLabel: 'Guardrails Entrada',
+        activeNodes: ['user', 'layer5'], activeEdges: ['user-l5'],
+        focus: ['user', 'layer5'], camOffset: [-4.5, 4.8, 18.5],
+        route: 'Usuario → Capa 5 (Seguridad)', format: 'GUARDRAIL / POLICY', noteTone: 'violet',
+        note: 'Validación determinista en el borde exterior antes de buscar documentos.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA', stateSub: 'Injection 0.02 PASS · Caché semántica MISS.',
+        iter: '—', iterSub: 'Pipeline RAG', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 24,
+        payload: `{\n  "trace_id": "tr_9f41c8a2",\n  "prompt": "¿Cuál es la política de devoluciones y los KPIs objetivo Q3?",\n  "guardrails_in": { "injection": 0.02, "pii": 0, "status": "ALLOW" },\n  "semantic_cache": "MISS"\n}`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Órbita 3): Búsqueda Híbrida + Reranker documental',
+        desc: 'Capa 3 consulta índices léxicos (BM25) y vectoriales (HNSW) y re-ordena con Cross-Encoder para extraer los 2 fragmentos exactos.',
+        ioTransform: {
+          in: 'Query validada sobre devoluciones y metas Q3',
+          process: 'Retrieval híbrido BM25 + HNSW + Reranker Top-2',
+          out: '2 chunks verificados (manual_comercial.pdf + objetivos_q3.md)',
+        },
+        keyTakeaway: 'RAG funciona en el viaje de ida: software de búsqueda rescata los párrafos relevantes para viajar junto a la pregunta.',
+        flowType: 'input', flowLabel: 'RAG · Retrieval',
+        activeNodes: ['layer5', 'layer3'], activeEdges: ['l5-l3', 'tel-l3-l5'],
+        focus: ['layer3'], camOffset: [-6.2, 4.5, 16.5],
+        route: 'Capa 5 → Capa 3 (Memoria / RAG)', format: 'RAG / CHUNKS', noteTone: 'cyan',
+        note: 'Los PDFs corporativos viven en índices externos (Capa 3), jamás dentro de los pesos del modelo.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA', stateSub: 'Reranker selecciona Top-2 (score > 0.91).',
+        iter: '—', iterSub: 'Pipeline RAG', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 96,
+        payload: `{\n  "reranker_top_2": [\n    { "doc": "manual_comercial.pdf#p14", "score": 0.94, "chunk": "Devoluciones hasta 30 días con comprobante." },\n    { "doc": "objetivos_q3.md", "score": 0.91, "chunk": "Meta Q3-2026: USD 420,000; devoluciones < 2.5%." }\n  ]\n}`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Órbitas 2→1): Prompt aumentado y Prefill KV Cache',
+        desc: 'Capa 2 concatena los fragmentos [CTX_1, CTX_2] con la pregunta (386 tokens) y Capa 1 precarga sus matrices K,V en la VRAM de la GPU.',
+        ioTransform: {
+          in: 'Pregunta + 2 fragmentos documentales recuperados',
+          process: ' Ensamblado Chat Template + BPE (386 IDs) + Prefill GPU',
+          out: '47.8 MB de tensores K,V listos en VRAM',
+        },
+        keyTakeaway: 'El puente entre memoria externa y red neuronal ocurre acá: de ida, los documentos se transforman en bloques de KV Cache.',
+        flowType: 'input', flowLabel: 'Template + Prefill',
+        activeNodes: ['layer3', 'layer2', 'layer1'], activeEdges: ['l3-l2', 'l2-l1'],
+        focus: ['layer2', 'layer1'], camOffset: [-4.2, 4.2, 20.5],
+        route: 'Capa 3 → Capa 2 → Capa 1 (VRAM)', format: 'TEMPLATE / BPE', noteTone: 'cyan',
+        note: 'De 34 tokens en el modo Puro pasamos a 386 tokens enriquecidos con evidencia.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA', stateSub: 'Prefill GPU de 386 tokens (47.8 MB VRAM).',
+        iter: '—', iterSub: 'Pipeline RAG', kvCached: 0, kvNew: 386, kvGen: 0, latLlm: 64, latSys: 108,
+        payload: `<|im_start|>system\nRespondé usando SOLO los fragmentos provistos.\n[CTX_1]: Devoluciones hasta 30 días con comprobante.\n[CTX_2]: Meta Q3-2026: USD 420,000; devoluciones < 2.5%.<|im_end|>\n<|im_start|>user\n¿Cuál es la política de devoluciones y los KPIs Q3?<|im_end|>\n// -> 386 token IDs en KV Cache`,
+      },
+      {
+        direction: 'nucleo',
+        directionLabel: '✦ EN EL NÚCLEO · Cálculo Pasivo (θ)',
+        title: 'En el Núcleo: Self-Attention pasiva sobre el contexto RAG',
+        desc: 'Los pesos congelados θ no cambiaron, pero sus cabezas de atención leen "30 días" y "USD 420,000" en la KV Cache y elevan los logits correctos.',
+        ioTransform: {
+          in: '386 tokens residentes en la KV Cache (Capa 1)',
+          process: 'Multi-Head Attention sobre [CTX_1, CTX_2] con pesos θ fijos',
+          out: 'Logits fundamentados ("Según": 68.4%) hacia Capa 1',
+        },
+        keyTakeaway: 'Misma función pasiva f(tokens; θ), distinta respuesta: cambiar lo que entra de ida cambia drásticamente las probabilidades que salen.',
+        flowType: 'output', flowLabel: 'Núcleo · Logits',
+        activeNodes: ['layer1', 'core'], activeEdges: ['l1-core', 'core-l1'],
+        focus: ['core'], camOffset: [-3.8, 3.0, 14.2],
+        route: 'Capa 1 ⇄ Núcleo (Pesos Congelados)', format: 'LOGITS / ATTENTION', noteTone: 'green',
+        note: 'La precisión documental emerge de condicionar la atención sobre evidencia inyectada.',
+        modelState: 'passive', stateTitle: 'PASIVO (solo calcula probabilidades)', stateSub: 'Attention sobre 386 tokens → logits fundamentados.',
+        iter: '—', iterSub: 'Pipeline RAG', kvCached: 0, kvNew: 386, kvGen: 1, latLlm: 112, latSys: 108,
+        logits: [
+          { token: '"Según"', prob: 0.684 },
+          { token: '"De"', prob: 0.195 },
+          { token: '"La"', prob: 0.082 },
+        ],
+        payload: `{\n  "weights_frozen": true,\n  "attention_peaks": ["30 días", "USD 420,000", "2.5%"],\n  "top_3_logits": [\n    { "token": "Según", "prob": 0.684 },\n    { "token": "De", "prob": 0.195 },\n    { "token": "La", "prob": 0.082 }\n  ]\n}`,
+      },
+      {
+        direction: 'vuelta',
+        directionLabel: '← DE VUELTA · Hacia el Usuario',
+        title: 'De vuelta: decodificación, auditoría de Grounding y entrega',
+        desc: 'Capa 2 decodifica 74 tokens y en el regreso Capa 5 verifica fidelidad contra los chunks (grounding 0.98) antes de entregar al Usuario.',
+        ioTransform: {
+          in: '74 tokens decodificados por Capa 2 con citas',
+          process: 'Guardrail de salida valida Grounding (0.98 PASS) + traza OTel',
+          out: 'Respuesta verificada entregada por el arco l5-user',
+        },
+        keyTakeaway: 'De vuelta no se entrega a ciegas: Capa 5 audita que ninguna cifra haya sido alucinada fuera de los documentos recuperados.',
+        flowType: 'telemetry', flowLabel: 'Auditoría + Entrega',
+        activeNodes: ['layer2', 'layer5', 'user'], activeEdges: ['l1-l2', 'l2-l5', 'l5-user', 'tel-l1-l5'],
+        focus: ['layer5', 'user'], camOffset: [1.5, 8.2, 23.5],
+        route: 'Capa 2 → Capa 5 (OTel) → Usuario', format: 'OTEL / TRACE', noteTone: 'violet',
+        note: 'Modo 2 resuelve documentos estáticos; para ejecutar SQL vivo en una DB necesitamos Capa 4 + MCP.',
+        modelState: 'deterministic', stateTitle: 'COMPLETADO · RAG Verificado', stateSub: 'Grounding 0.98 PASS · 74 tokens generados.',
+        iter: '—', iterSub: 'Finalizado', kvCached: 0, kvNew: 386, kvGen: 74, latLlm: 720, latSys: 138,
+        payload: `{\n  "guardrails_out": { "grounding": 0.98, "pii_redacted": 0, "status": "PASS" },\n  "output": "Según manual_comercial.pdf (p.14), devoluciones hasta 30 días. Meta Q3-2026: USD 420,000 (<2.5%)."\n}`,
+      },
+    ],
+  },
+
+  agent: {
+    id: 'agent',
+    activeNodes: ['user', 'layer5', 'layer4', 'layer3', 'layer2', 'layer1', 'core', 'mcp'],
+    visibleEdges: [
+      'user-l5', 'l5-l4', 'l4-l3', 'l4-l3-loop', 'l3-l2', 'l3-l2-loop',
+      'l2-l1', 'l1-core', 'core-l1', 'l1-l2', 'l2-l4-mcp', 'l2-l4-out',
+      'l4-mcp', 'mcp-l4', 'l4-l5', 'l5-user', 'tel-l1-l5', 'tel-l4-l5',
+    ],
+    phases: [
+      { id: 'ida', label: '→ IDA: Usuario→Capas', steps: [0, 1, 2, 3, 4], tone: 'ida' },
+      { id: 'nucleo1', label: '✦ NÚCLEO: Logits', steps: [5], tone: 'nucleo' },
+      { id: 'mcp', label: '⇄ MCP: DB Real', steps: [6, 7, 8], tone: 'mcp-ida' },
+      { id: 'vuelta2', label: '↻ VUELTA 2', steps: [9, 10, 11], tone: 'reinyecta' },
+      { id: 'salida', label: '← SALIDA', steps: [12, 13], tone: 'vuelta' },
+    ],
+    steps: [
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Paso 1): Ingreso del Usuario y Guardrails en Capa 5',
+        desc: 'El pedido "Consultá las ventas del último trimestre en la DB local..." cruza del planeta Usuario a Capa 5 para validar seguridad y permisos.',
+        ioTransform: {
+          in: 'Prompt en lenguaje natural pidiendo consultar la DB local',
+          process: 'Escaneo Injection (0.01 PASS), PII y asignación scope read-only',
+          out: 'Contexto autorizado con permiso mcp:sales_db:read',
+        },
+        keyTakeaway: 'De ida, antes de despertar al agente, Capa 5 acota determinísticamente qué permisos tendrá (solo lectura SQL).',
+        flowType: 'telemetry', flowLabel: 'Guardrails Entrada',
+        activeNodes: ['user', 'layer5'], activeEdges: ['user-l5'],
+        focus: ['user', 'layer5'], camOffset: [-4.8, 4.8, 18.5],
+        route: 'Usuario → Capa 5 (Seguridad)', format: 'GUARDRAIL / INGRESS', noteTone: 'violet',
+        note: 'Observá cómo el tubo user-l5 (+2.8) se separa limpio del tubo de retorno l5-user (-2.8).',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Capa 5)', stateSub: 'Injection 0.01 PASS · Scope mcp:sales_db:read.',
+        iter: '1 / 2', iterSub: 'Ida · Vuelta 1', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 22,
+        payload: `{\n  "trace_id": "tr_mcp_77b201",\n  "user_prompt": "Consultá las ventas del último trimestre en la DB local y generá un resumen",\n  "guardrails_in": { "injection_risk": 0.01, "pii": false, "scopes": ["mcp:sales_db:read"] }\n}`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Paso 2): Capa 4 inicia while(!done) e inyecta catálogo MCP',
+        desc: 'El Orquestador abre la Vuelta 1 del bucle agéntico y adjunta la firma JSON Schema de query_sales_db (descubierta por MCP tools/list).',
+        ioTransform: {
+          in: 'Pedido autorizado + catálogo de herramientas del cliente MCP',
+          process: 'Inicia bucle while (iter=1, done=false) e inyecta schema SQL',
+          out: 'System prompt enriquecido con definición de query_sales_db',
+        },
+        keyTakeaway: 'El LLM no sabe que existe tu DB: de ida, Capa 4 le explica qué herramientas hay pegando sus JSON Schemas en el prompt.',
+        flowType: 'mcp', flowLabel: 'Vuelta 1 · Agent Loop',
+        activeNodes: ['layer5', 'layer4'], activeEdges: ['l5-l4'],
+        focus: ['layer4'], camOffset: [5.4, 4.8, 16.8],
+        route: 'Capa 5 → Capa 4 (Orquestación + MCP Client)', format: 'ORCHESTRATOR / TOOLS', noteTone: 'amber',
+        note: 'El arco l5-l4 (+3.4) lleva el flujo de ida; el retorno final usará el arco opuesto l4-l5 (-3.4).',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (while iter=1)', stateSub: 'Catálogo MCP tools/list inyectado al prompt.',
+        iter: '1 / 2', iterSub: 'Ida · Catálogo MCP', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 36,
+        payload: `{\n  "agent_loop": { "iteration": 1, "done": false },\n  "mcp_tools_injected": [\n    {\n      "name": "query_sales_db",\n      "inputSchema": { "quarter": ["Q1-2026","Q2-2026","Q3-2026"], "group_by": ["region","product"] }\n    }\n  ]\n}`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Paso 3): Capa 3 suma memoria de sesión y calendario fiscal',
+        desc: 'Antes de tokenizar, el flujo pasa por el planeta Memoria (Capa 3), que aclara que el "último trimestre cerrado" corresponde a Q3-2026.',
+        ioTransform: {
+          in: 'Prompt + herramientas MCP + sesión sess_analytics_09',
+          process: 'Consulta estado de sesión y metadato RAG fiscal',
+          out: 'Contexto desambiguado: último trimestre cerrado = Q3-2026',
+        },
+        keyTakeaway: 'De ida, Capa 3 aporta el contexto temporal y de negocio para que el modelo no tenga que adivinar qué trimestre pedir.',
+        flowType: 'input', flowLabel: 'Memoria + Contexto',
+        activeNodes: ['layer4', 'layer3'], activeEdges: ['l4-l3'],
+        focus: ['layer3'], camOffset: [-5.8, 4.6, 16.4],
+        route: 'Capa 4 → Capa 3 (Memoria / RAG)', format: 'STATE / CONTEXT', noteTone: 'cyan',
+        note: 'Las reglas de negocio y el historial de conversación residen fuera del Núcleo.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Capa 3)', stateSub: 'Calendario fiscal Q3-2026 recuperado.',
+        iter: '1 / 2', iterSub: 'Ida · Memoria', kvCached: 0, kvNew: 0, kvGen: 0, latLlm: 0, latSys: 78,
+        payload: `{\n  "session_id": "sess_analytics_09",\n  "rag_context": "Último trimestre cerrado: Q3-2026 (jul-sep). Moneda base: USD."\n}`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Paso 4): Tokenización BPE + Gramática FSM en Capa 2',
+        desc: 'Capa 2 ensambla todo lo recolectado de ida en 612 Token IDs y compila el autómata de Constrained Decoding para forzar JSON válido.',
+        ioTransform: {
+          in: 'System + Schema MCP + Contexto Q3-2026 + Prompt usuario',
+          process: 'Serialización Chat Template + BPE (612 IDs) + compilación FSM',
+          out: '612 enteros + máscara gramatical JSON Schema activa',
+        },
+        keyTakeaway: 'De ida se arma el molde sintáctico: la máquina de estados (FSM) impedirá que el modelo emita un JSON malformado.',
+        flowType: 'input', flowLabel: 'BPE + Grammar FSM',
+        activeNodes: ['layer3', 'layer2'], activeEdges: ['l3-l2'],
+        focus: ['layer2'], camOffset: [-5.6, 3.4, 15.8],
+        route: 'Capa 3 → Capa 2 (Interfaz de Datos)', format: 'TEMPLATE / BPE + FSM', noteTone: 'cyan',
+        note: '612 tokens sintetizan instrucciones, herramientas disponibles, memoria y pedido del usuario.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Capa 2)', stateSub: '612 token IDs · Gramática JSON activa.',
+        iter: '1 / 2', iterSub: 'Ida · Tokenizado', kvCached: 0, kvNew: 612, kvGen: 0, latLlm: 0, latSys: 92,
+        payload: `<|im_start|>system\nTools: [{"name":"query_sales_db","schema":{"quarter":"Q1..Q3-2026"}}]\nContexto: Último trimestre cerrado = Q3-2026.<|im_end|>\n<|im_start|>user\nConsultá las ventas del último trimestre en la DB local y generá un resumen<|im_end|>\n// -> 612 tokens + constrained_fsm: ACTIVE`,
+      },
+      {
+        direction: 'ida',
+        directionLabel: '→ DE IDA · Hacia el Núcleo',
+        title: 'Ida (Paso 5): Prefill GPU y creación de KV Cache (612 tok)',
+        desc: 'Última escala antes del Núcleo: Capa 1 procesa en paralelo los 612 tokens y guarda sus matrices K,V (75.9 MB) en VRAM.',
+        ioTransform: {
+          in: 'Tensor de 612 token IDs desde Capa 2',
+          process: 'Prefill paralelo con PagedAttention reservando VRAM',
+          out: 'KV Cache poblada (75.9 MB · TTFT 88 ms) lista para reutilizar',
+        },
+        keyTakeaway: 'Todo lo construido de ida queda cacheado en VRAM: así en la Vuelta 2 no habrá que recalcular estos 612 tokens.',
+        flowType: 'input', flowLabel: 'Runtime · Prefill',
+        activeNodes: ['layer2', 'layer1'], activeEdges: ['l2-l1'],
+        focus: ['layer1'], camOffset: [5.2, 3.0, 15.4],
+        route: 'Capa 2 → Capa 1 (Runtime GPU)', format: 'VRAM / KV_CACHE', noteTone: 'cyan',
+        note: 'El arco de ida l2-l1 (-2.8) viaja separado del arco de salida l1-l2 (+2.8).',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Runtime GPU)', stateSub: 'Prefill 612 tokens · TTFT 88 ms.',
+        iter: '1 / 2', iterSub: 'Ida · Prefill GPU', kvCached: 0, kvNew: 612, kvGen: 0, latLlm: 88, latSys: 92,
+        payload: `{\n  "phase": "PREFILL (Iter 1)",\n  "kv_cache": { "reused": 0, "new": 612, "vram_mb": 75.9 },\n  "ttft_ms": 88\n}`,
+      },
+      {
+        direction: 'nucleo',
+        directionLabel: '✦ EN EL NÚCLEO · Cálculo Pasivo (θ)',
+        title: 'Núcleo (Vuelta 1): Cálculo pasivo de logits (NO ejecuta SQL)',
+        desc: 'En el centro del sistema solar, los pesos congelados θ reciben tensores por l1-core (+3.0) y devuelven logits por core-l1 (-3.0): <tool_call> gana con 91.4%.',
+        ioTransform: {
+          in: 'Matrices K,V de 612 tokens (con schema query_sales_db)',
+          process: 'Forward pass pasivo f(tokens; θ) + máscara FSM sobre logits',
+          out: 'Logit dominante <tool_call> (91.4%); texto libre enmascarado',
+        },
+        keyTakeaway: 'El Núcleo jamás abre sockets ni corre SQL: solo calcula que, dado este contexto de ida, los próximos tokens deben formar un <tool_call>.',
+        flowType: 'output', flowLabel: 'Núcleo · Logits',
+        activeNodes: ['layer1', 'core'], activeEdges: ['l1-core', 'core-l1'],
+        focus: ['core'], camOffset: [3.8, 2.8, 14.0],
+        route: 'Capa 1 ⇄ Núcleo (Pesos Congelados)', format: 'LOGITS / CONSTRAINED', noteTone: 'green',
+        note: 'El modelo sigue siendo 100% pasivo: emite probabilidades y nada más.',
+        modelState: 'passive', stateTitle: 'PASIVO (solo calcula probabilidades)', stateSub: 'Forward pass θ → <tool_call> (91.4%); texto libre enmascarado.',
+        iter: '1 / 2', iterSub: 'Núcleo · Pasada 1', kvCached: 0, kvNew: 612, kvGen: 1, latLlm: 132, latSys: 92,
+        logits: [
+          { token: '<tool_call>', prob: 0.914 },
+          { token: '{"name":', prob: 0.071 },
+          { token: '"Claro" [MASK]', prob: 0.0, masked: true },
+        ],
+        payload: `{\n  "model_state": "PASSIVE_FUNCTION",\n  "executes_code": false,\n  "top_3_logits_fsm": [\n    { "token": "<tool_call>", "prob": 0.914 },\n    { "token": "{\\"name\\":", "prob": 0.071 },\n    { "token": "Claro", "prob": 0.0, "masked": true }\n  ]\n}`,
+      },
+      {
+        direction: 'mcp-ida',
+        directionLabel: '⇢ IDA EXTERNA · Llamada MCP (JSON-RPC)',
+        title: 'Desvío externo: Capa 2 emite JSON y Capa 4 intercepta tool_use',
+        desc: 'En lugar de volver al Usuario, Capa 2 decodifica 32 tokens JSON válidos y Capa 4 captura stop_reason: "tool_use", pausando la inferencia.',
+        ioTransform: {
+          in: '32 tokens generados bajo Constrained Decoding',
+          process: 'Parseo JSON + Capa 4 intercepta stop_reason: "tool_use"',
+          out: 'Orden de llamada: query_sales_db(quarter="Q3-2026", group_by="region")',
+        },
+        keyTakeaway: 'Acá nace la agencia: el modelo solo escribió un pedido en JSON; es el software de Capa 4 quien lo intercepta y actúa.',
+        flowType: 'mcp', flowLabel: 'Tool Call Interceptado',
+        activeNodes: ['layer1', 'layer2', 'layer4'], activeEdges: ['l1-l2', 'l2-l4-mcp'],
+        focus: ['layer2', 'layer4'], camOffset: [-2.4, 8.5, 22.5],
+        route: 'Capa 1 → Capa 2 → Capa 4 (Orquestador)', format: 'JSON / TOOL_CALL', noteTone: 'amber',
+        note: 'El arco ámbar l2-l4-mcp (-4.4) desvía la salida hacia Capa 4 en vez de ir al Usuario.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Orquestador)', stateSub: 'tool_call parseado · Inferencia pausada.',
+        iter: '1 / 2', iterSub: 'Interceptación MCP', kvCached: 0, kvNew: 612, kvGen: 32, latLlm: 390, latSys: 101,
+        payload: `{\n  "stop_reason": "tool_use",\n  "tool_call": {\n    "id": "call_01H9X",\n    "name": "query_sales_db",\n    "arguments": { "quarter": "Q3-2026", "group_by": "region" }\n  }\n}`,
+      },
+      {
+        direction: 'mcp-ida',
+        directionLabel: '⇢ IDA EXTERNA · Llamada MCP (JSON-RPC)',
+        title: 'Ida Externa: Cliente MCP cruza el espacio hacia el Servidor MCP',
+        desc: 'Capa 4 dispara por el arco exterior l4-mcp (+4.2) una petición estándar JSON-RPC 2.0 (method: "tools/call") hacia la estación MCP.',
+        ioTransform: {
+          in: 'Argumentos validados { quarter: "Q3-2026", group_by: "region" }',
+          process: 'Cliente MCP empaqueta y transmite request JSON-RPC 2.0',
+          out: 'Mensaje tools/call (id: req-4021) en el Servidor MCP',
+        },
+        keyTakeaway: 'De ida hacia el mundo exterior, MCP funciona como puerto universal: desacopla al Orquestador del motor de base de datos.',
+        flowType: 'mcp', flowLabel: 'MCP · JSON-RPC Request',
+        activeNodes: ['layer4', 'mcp'], activeEdges: ['l4-mcp'],
+        focus: ['layer4', 'mcp'], camOffset: [5.8, 5.2, 19.5],
+        route: 'Capa 4 (Cliente MCP) → Servidor MCP Externo', format: 'JSON-RPC 2.0 / CALL', noteTone: 'amber',
+        note: 'El arco superior l4-mcp (+4.2) lleva la consulta; la respuesta volverá por el arco inferior mcp-l4 (-4.2).',
+        modelState: 'mcp', stateTitle: 'EJECUCIÓN DETERMINISTA (MCP Protocol)', stateSub: 'Envío JSON-RPC 2.0 method: "tools/call".',
+        iter: '1 / 2', iterSub: 'Ida Externa MCP', kvCached: 0, kvNew: 612, kvGen: 32, latLlm: 390, latSys: 128,
+        payload: `{\n  "jsonrpc": "2.0",\n  "id": "req-4021",\n  "method": "tools/call",\n  "params": {\n    "name": "query_sales_db",\n    "arguments": { "quarter": "Q3-2026", "group_by": "region" }\n  }\n}`,
+      },
+      {
+        direction: 'mcp-vuelta',
+        directionLabel: '⇠ VUELTA EXTERNA · Datos Reales desde MCP',
+        title: 'Vuelta Externa: Servidor MCP ejecuta SQL real y devuelve filas',
+        desc: 'En la órbita más lejana, el programa real ejecuta SQL read-only sobre sales_q3 y devuelve por mcp-l4 (-4.2) el resultado exacto: USD 448,600.',
+        ioTransform: {
+          in: 'Llamada JSON-RPC tools/call (req-4021)',
+          process: 'Ejecución SQL determinista SELECT SUM(usd) ... GROUP BY region',
+          out: 'JSON-RPC result con USD 448,600 (+14.2% YoY) hacia Capa 4',
+        },
+        keyTakeaway: 'De vuelta desde MCP regresan datos reales y auditables calculados en 62 ms por un motor SQL, jamás estimados por la red neuronal.',
+        flowType: 'mcp', flowLabel: 'MCP · JSON-RPC Result',
+        activeNodes: ['mcp', 'layer4'], activeEdges: ['mcp-l4'],
+        focus: ['mcp'], camOffset: [6.4, 3.6, 15.6],
+        route: 'Servidor MCP (DB Real) → Capa 4', format: 'JSON-RPC 2.0 / RESULT', noteTone: 'amber',
+        note: 'Mirá el arco de retorno mcp-l4 (-4.2) trayendo los números verificables de regreso al Orquestador.',
+        modelState: 'mcp', stateTitle: 'EJECUCIÓN DETERMINISTA (SQL Real)', stateSub: 'DB respondió en 62 ms · Total USD 448,600.',
+        iter: '1 / 2', iterSub: 'Vuelta Externa MCP', kvCached: 0, kvNew: 612, kvGen: 32, latLlm: 390, latSys: 194,
+        payload: `{\n  "jsonrpc": "2.0",\n  "id": "req-4021",\n  "result": {\n    "isError": false,\n    "data": {\n      "quarter": "Q3-2026",\n      "total_usd": 448600,\n      "target_usd": 420000,\n      "yoy_growth_pct": 14.2,\n      "by_region": [\n        { "region": "Centro", "usd": 212400 },\n        { "region": "Norte", "usd": 146800 },\n        { "region": "Sur", "usd": 89400 }\n      ]\n    }\n  }\n}`,
+      },
+      {
+        direction: 'reinyecta',
+        directionLabel: '↻ VUELTA 2 · Retroalimentación al Núcleo',
+        title: 'Re-inyección (Vuelta 2): el tool_result se anexa al prompt acumulado',
+        desc: 'Como done sigue en false, Capa 4 guarda el JSON en Memoria (Capa 3) y lo envía a Capa 2 como un bloque <|im_start|>tool (848 tokens totales).',
+        ioTransform: {
+          in: '644 tokens previos + JSON de ventas devuelto por MCP',
+          process: 'Persistencia en Capa 3 + serialización de bloque <|im_start|>tool',
+          out: 'Prompt acumulado de 848 token IDs rumbo a GPU',
+        },
+        keyTakeaway: '¿Por qué el modelo ahora "conoce" las ventas? Porque el bucle while vuelve a viajar de ida al Núcleo pegándole el resultado MCP como texto.',
+        flowType: 'mcp', flowLabel: 'Vuelta 2 · Feedback Loop',
+        activeNodes: ['layer4', 'layer3', 'layer2'], activeEdges: ['l4-l3-loop', 'l3-l2-loop'],
+        focus: ['layer3', 'layer2'], camOffset: [-7.2, 5.0, 19.2],
+        route: 'Capa 4 → Capa 3 → Capa 2 (Prompt Acumulado)', format: 'ACCUMULATED PROMPT', noteTone: 'amber',
+        note: 'Los arcos l4-l3-loop (-3.6) y l3-l2-loop (-3.0) muestran visualmente la segunda pasada sin superponerse con la Vuelta 1.',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (while iter=2)', stateSub: 'Prompt acumulado: 644 previos + 204 tool_result.',
+        iter: '2 / 2', iterSub: 'Vuelta 2 · Re-inyección', kvCached: 644, kvNew: 204, kvGen: 0, latLlm: 390, latSys: 214,
+        payload: `<|im_start|>system ... [612 tok cacheados]<|im_end|>\n<|im_start|>assistant\n<tool_call>{"name":"query_sales_db",...}</tool_call><|im_end|>\n<|im_start|>tool\n{"quarter":"Q3-2026","total_usd":448600,"yoy_growth_pct":14.2,...}<|im_end|>\n<|im_start|>assistant\n// -> 848 tokens totales (644 Prefix HIT + 204 nuevos)`,
+      },
+      {
+        direction: 'reinyecta',
+        directionLabel: '↻ VUELTA 2 · Retroalimentación al Núcleo',
+        title: 'Re-inyección en GPU: Prefix Cache HIT ahorra 75.9% de cómputo',
+        desc: 'Al llegar por segunda vez a Capa 1, el Runtime detecta que los primeros 644 tokens ya están en VRAM y solo calcula los 204 tokens nuevos.',
+        ioTransform: {
+          in: '848 token IDs (644 repetidos + 204 nuevos del resultado SQL)',
+          process: 'Prefix Caching reutiliza bloques K,V y precalcula solo 204 tok',
+          out: 'KV Cache expandida a 105.2 MB en apenas 31 ms',
+        },
+        keyTakeaway: 'El viaje de ida y vuelta agéntico es viable en producción gracias a Capa 1: reutilizar la KV Cache evita pagar de nuevo toda la historia.',
+        flowType: 'input', flowLabel: 'KV Cache · Prefix Hit',
+        activeNodes: ['layer2', 'layer1'], activeEdges: ['l2-l1'],
+        focus: ['layer1'], camOffset: [4.8, 2.8, 15.2],
+        route: 'Capa 2 → Capa 1 (KV Cache Incremental)', format: 'KV_CACHE / PREFIX_HIT', noteTone: 'cyan',
+        note: 'La barra KV Cache a la derecha muestra en azul oscuro el prefijo reutilizado (644 tok) y en celeste lo nuevo (204 tok).',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Prefix HIT 76%)', stateSub: 'Solo 204 tokens nuevos en Prefill (31 ms).',
+        iter: '2 / 2', iterSub: 'Vuelta 2 · Prefix HIT', kvCached: 644, kvNew: 204, kvGen: 0, latLlm: 421, latSys: 214,
+        payload: `{\n  "phase": "INCREMENTAL_PREFILL (Iter 2)",\n  "prefix_cache_hit": true,\n  "kv_cache": { "reused": 644, "new": 204, "total": 848, "vram_mb": 105.2 },\n  "compute_saved_pct": 75.9\n}`,
+      },
+      {
+        direction: 'nucleo',
+        directionLabel: '✦ EN EL NÚCLEO · Cálculo Pasivo (θ)',
+        title: 'Núcleo (Vuelta 2): segunda inferencia pasiva con cifras reales',
+        desc: 'De nuevo en el Núcleo: los mismos pesos congelados θ atienden sobre USD 448,600 y +14.2% en la KV Cache, emitiendo logits de síntesis ejecutiva.',
+        ioTransform: {
+          in: 'KV Cache de 848 tokens conteniendo los datos SQL reales',
+          process: 'Segunda evaluación pasiva f(tokens; θ) atendiendo a tool_result',
+          out: 'Logits de redacción final ("Resumen": 78.1%) rumbo a end_turn',
+        },
+        keyTakeaway: 'Compará las dos visitas al Núcleo: los pesos θ son idénticos; en la 1ª pidió una herramienta y en la 2ª redacta el informe porque cambió su entrada.',
+        flowType: 'output', flowLabel: 'Núcleo · Logits Vuelta 2',
+        activeNodes: ['layer1', 'core'], activeEdges: ['l1-core', 'core-l1'],
+        focus: ['core'], camOffset: [-4.0, 2.6, 14.2],
+        route: 'Capa 1 ⇄ Núcleo (Pesos Congelados)', format: 'LOGITS / ITERATION_2', noteTone: 'green',
+        note: 'Cero mutación de pesos: toda la inteligencia operativa surgió de orquestar las dos pasadas.',
+        modelState: 'passive', stateTitle: 'PASIVO (solo calcula probabilidades)', stateSub: 'Forward pass Vuelta 2 → "Resumen" (78.1%).',
+        iter: '2 / 2', iterSub: 'Núcleo · Pasada 2', kvCached: 644, kvNew: 204, kvGen: 1, latLlm: 468, latSys: 214,
+        logits: [
+          { token: '"Resumen"', prob: 0.781 },
+          { token: '"En"', prob: 0.144 },
+          { token: '"Las"', prob: 0.056 },
+        ],
+        payload: `{\n  "weights_frozen": true,\n  "attention_focus": ["448600", "420000", "Centro: 212400", "+14.2%"],\n  "top_3_logits": [\n    { "token": "Resumen", "prob": 0.781 },\n    { "token": "En", "prob": 0.144 },\n    { "token": "Las", "prob": 0.056 }\n  ]\n}`,
+      },
+      {
+        direction: 'vuelta',
+        directionLabel: '← DE VUELTA · Hacia el Usuario',
+        title: 'De vuelta: decodificación final y cierre del while loop (end_turn)',
+        desc: 'Capa 2 decodifica 118 tokens y al aparecer stop_reason: "end_turn", Capa 4 recibe el borrador por el arco verde l2-l4-out (+4.4) y marca done = true.',
+        ioTransform: {
+          in: 'Secuencia de logits generados en la Vuelta 2',
+          process: 'Detokenización de 118 tokens + Capa 4 cierra while (done=true)',
+          out: 'Resumen ejecutivo completo listo para auditoría final',
+        },
+        keyTakeaway: 'De vuelta hacia el usuario, Capa 4 distingue entre "tool_use" (seguir iterando) y "end_turn" (salir del bucle y entregar).',
+        flowType: 'output', flowLabel: 'Fin Agent Loop',
+        activeNodes: ['layer1', 'layer2', 'layer4'], activeEdges: ['l1-l2', 'l2-l4-out', 'tel-l1-l5'],
+        focus: ['layer4', 'core'], camOffset: [4.5, 6.8, 21.5],
+        route: 'Capa 1 → Capa 2 → Capa 4 (done=true)', format: 'ASSISTANT / END_TURN', noteTone: 'green',
+        note: 'Notá cómo l2-l4-out (+4.4, verde) se arquea al lado opuesto de l2-l4-mcp (-4.4, ámbar).',
+        modelState: 'deterministic', stateTitle: 'EJECUCIÓN DETERMINISTA (Loop cerrado)', stateSub: '118 tokens generados · KV total: 966 tok.',
+        iter: '2 / 2', iterSub: 'Vuelta · Fin Loop', kvCached: 644, kvNew: 204, kvGen: 118, latLlm: 1190, latSys: 224,
+        payload: `{\n  "agent_loop": { "iteration": 2, "done": true, "stop_reason": "end_turn" },\n  "draft": "Resumen Ventas Q3-2026: USD 448,600 (+6.8% vs meta USD 420k; +14.2% YoY). Centro $212,400 · Norte $146,800 · Sur $89,400."\n}`,
+      },
+      {
+        direction: 'vuelta',
+        directionLabel: '← DE VUELTA · Hacia el Usuario',
+        title: 'De vuelta al Usuario: Guardrails de salida, OTel y panorámica solar',
+        desc: 'Por los arcos de regreso l4-l5 (-3.4) y l5-user (-2.8), Capa 5 verifica coincidencia exacta con MCP, cierra telemetría y entrega la respuesta.',
+        ioTransform: {
+          in: 'Borrador del asistente + payload original del resultado MCP',
+          process: 'Verificación numérica contra MCP (EXACT_MATCH) + span OTel',
+          out: 'Resumen auditado entregado al planeta Usuario',
+        },
+        keyTakeaway: 'Síntesis del sistema solar: de ida las 5 capas preparan contexto y consultan software real (MCP); en el centro el LLM calcula logits; de vuelta se audita y entrega.',
+        flowType: 'telemetry', flowLabel: 'Auditoría + Entrega',
+        activeNodes: ['layer4', 'layer5', 'user'], activeEdges: ['l4-l5', 'l5-user', 'tel-l4-l5'],
+        focus: ['core'], camOffset: [2.5, 16.5, 42.0],
+        route: 'Capa 4 → Capa 5 (Guardrails Out) → Usuario', format: 'OTEL / FINAL_OUTPUT', noteTone: 'violet',
+        note: 'Vista panorámica completa: 5 órbitas deterministas + estación MCP alrededor de un núcleo matemático pasivo.',
+        modelState: 'deterministic', stateTitle: 'COMPLETADO · Sistema Agéntico Verificado', stateSub: '1,190 ms GPU LLM · 248 ms Software/MCP.',
+        iter: '2 / 2', iterSub: 'Finalizado · OK', kvCached: 644, kvNew: 204, kvGen: 118, latLlm: 1190, latSys: 248,
+        payload: `{\n  "trace_id": "tr_mcp_77b201",\n  "numeric_consistency_vs_mcp": "EXACT_MATCH",\n  "telemetry": { "iterations": 2, "mcp_calls": 1, "kv_saved_pct": 75.9, "llm_ms": 1190, "sys_mcp_ms": 248 }\n}`,
+      },
+    ],
+  },
+};
+
+/* ============================================================================
+   2. STATE & HELPERS
+   ============================================================================ */
+const state = {
+  mode: 'agent',
+  stepIndex: 0,
+  playing: false,
+  speed: 1,
+  camMode: 'guided', // 'guided' | 'ride' | 'overview' | 'free'
+  selectedNodeId: 'core',
+  activeTab: 'payload',
+  hudCollapsed: false,
+  kvFillRatio: 0,
+  playTimer: null,
+};
+
+const initialUrlMode = new URLSearchParams(window.location.search).get('mode');
+if (initialUrlMode === 'pure' || initialUrlMode === 'rag' || initialUrlMode === 'agent') {
+  state.mode = initialUrlMode;
+}
+
+function syncSwitchLink2D() {
+  const link2d = document.getElementById('link-switch-2d');
+  if (link2d) {
+    link2d.setAttribute('href', `./basico/?mode=${state.mode}`);
+  }
+}
+syncSwitchLink2D();
+document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.mode === state.mode));
+const switchLink2dEl = document.getElementById('link-switch-2d');
+if (switchLink2dEl) {
+  switchLink2dEl.addEventListener('click', () => syncSwitchLink2D());
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function highlightPayload(raw) {
+  return escapeHtml(raw)
+    .replace(/^(\/\/.*)$/gm, '<span class="tok-comm">$1</span>')
+    .replace(/(&lt;\|?[a-zA-Z0-9_\/]+\|?&gt;)/g, '<span class="tok-tag">$1</span>')
+    .replace(/("[^"\\]*(?:\\.[^"\\]*)*")(\s*:)/g, '<span class="tok-key">$1</span>$2')
+    .replace(/(:\s*)("[^"\\]*(?:\\.[^"\\]*)*")/g, '$1<span class="tok-str">$2</span>')
+    .replace(/\b(true|false|null)\b/g, '<span class="tok-bool">$1</span>')
+    .replace(/(:\s*)(-?\d+(?:\.\d+)?)/g, '$1<span class="tok-num">$2</span>');
+}
+
+function currentScenario() {
+  return SCENARIOS[state.mode];
+}
+
+function currentStep() {
+  const sc = currentScenario();
+  return sc.steps[Math.min(state.stepIndex, sc.steps.length - 1)];
+}
+
+/* ============================================================================
+   3. BOOTSTRAP MODULAR 3D VISUALS + RAPIER3D PHYSICS & FLIGHT
+   ============================================================================ */
+async function boot() {
+  const loaderEl = document.getElementById('loader');
+  const loaderText = document.getElementById('loader-text');
+  const canvas = document.getElementById('space-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const rapierStatusEl = document.getElementById('rapier-status');
+
+  let physics = null;
+
+  // 3.1 Build Three.js scene, shaders, neural cloud, layer artifacts & bloom composer
+  loaderText.textContent = 'Construyendo sistema solar 3D, órbitas y bloom…';
+  const visuals = createSpaceVisuals({
+    canvas,
+    labelsLayer,
+    nodes: NODES,
+    edges: EDGES,
+    flowColors: FLOW_COLORS,
+    onSelectNode: (nodeId) => inspectAndFlyToNode(nodeId),
+  });
+
+  // Start camera slightly farther back in deep space so initial guided flight swoops in smoothly
+  visuals.camera.position.set(18, 22, 54);
+  if (visuals.camera.far < 420) {
+    visuals.camera.far = 420;
+    visuals.camera.updateProjectionMatrix();
+  }
+
+  // 3.2 Initialize Rapier3D WASM zero-G world, 72 token crystals, probes & flight camera
+  loaderText.textContent = 'Inicializando física espacial Rapier3D (WASM)…';
+  physics = await createPhysicsAndFlight({
+    scene: visuals.scene,
+    camera: visuals.camera,
+    canvas,
+    bubbleEntries: visuals.bubbleEntries,
+    flowEdgeEntries: visuals.flowEdgeEntries,
+  });
+
+  if (physics.controls && physics.controls.maxDistance < 110) {
+    physics.controls.maxDistance = 110;
+  }
+
+  let lastRapierText = '';
+  function updateRapierBadge() {
+    const stats = physics.getStats();
+    const prefix = stats.rapierReady ? 'Rapier3D' : 'Física 0-G (Fallback)';
+    const suffix =
+      stats.activeProbes > 0
+        ? ` · ${stats.activeProbes} ${stats.activeProbes === 1 ? 'sonda' : 'sondas'}`
+        : stats.rapierReady
+          ? ' 0-G'
+          : '';
+    const nextText = `${prefix} · ${stats.bodyCount} cuerpos${suffix}`;
+    if (nextText !== lastRapierText) {
+      lastRapierText = nextText;
+      rapierStatusEl.textContent = nextText;
+    }
+  }
+
+  /* ==========================================================================
+     4. RAYCASTING (Click any 3D Bubble in Space) & KEYBOARD CONTROLS
+     ========================================================================== */
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let pointerDownPos = { x: 0, y: 0 };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width || window.innerWidth;
+    const h = rect.height || window.innerHeight;
+    pointer.x = ((e.clientX - rect.left) / w) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / h) * 2 + 1;
+    raycaster.setFromCamera(pointer, visuals.camera);
+    const hits = raycaster.intersectObjects(visuals.pickTargets, false);
+    if (hits.length) {
+      const id = hits[0].object.userData.nodeId;
+      if (id) inspectAndFlyToNode(id);
+    }
+  });
+
+  const keysHeld = new Set();
+  window.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    keysHeld.add(k);
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ') { e.preventDefault(); togglePlayback(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); stepNext(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepPrev(); }
+    else if (k === 'r') { resetSim(); }
+    else if (k === 'f') { physics.triggerShockwave(); }
+    else if (k === 'p') { physics.launchProbe(); updateRapierBadge(); }
+    else if (k === 'h') { toggleHudDrawer(); }
+    else if (k === '1') { setMode('pure'); }
+    else if (k === '2') { setMode('rag'); }
+    else if (k === '3') { setMode('agent'); }
+  });
+  window.addEventListener('keyup', (e) => keysHeld.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => keysHeld.clear());
+
+  /* ==========================================================================
+     5. UI RENDERING, INSPECTOR & PLAYBACK CONTROLS
+     ========================================================================== */
+  function setInspectorTab(tab) {
+    state.activeTab = tab;
+    const isPayload = tab === 'payload';
+    document.getElementById('tab-payload').classList.toggle('is-active', isPayload);
+    document.getElementById('tab-payload').setAttribute('aria-selected', String(isPayload));
+    document.getElementById('tab-node').classList.toggle('is-active', !isPayload);
+    document.getElementById('tab-node').setAttribute('aria-selected', String(!isPayload));
+    document.getElementById('view-payload').hidden = !isPayload;
+    document.getElementById('view-node').hidden = isPayload;
+  }
+
+  function renderNodeInspector() {
+    const n = NODES[state.selectedNodeId] || NODES.core;
+    document.getElementById('node-title').textContent = n.title || n.shortTitle;
+    const pill = document.getElementById('node-nature');
+    pill.textContent = n.natureLabel;
+    pill.className = `node-pill ${n.nature}`;
+    document.getElementById('node-summary').textContent = n.summary;
+    const ul = document.getElementById('node-components');
+    ul.innerHTML = '';
+    n.components.forEach(([k, v]) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}`;
+      ul.appendChild(li);
+    });
+    document.getElementById('node-myth').textContent = n.myth;
+
+    visuals.bubbleEntries.forEach((b, id) => {
+      b.tag.classList.toggle('is-selected', id === state.selectedNodeId);
+    });
+  }
+
+  function inspectAndFlyToNode(nodeId) {
+    if (!NODES[nodeId]) return;
+    state.selectedNodeId = nodeId;
+    if (state.hudCollapsed) toggleHudDrawer(false);
+    setInspectorTab('node');
+    renderNodeInspector();
+    if (physics) {
+      physics.flyToNode(nodeId, { hudCollapsed: state.hudCollapsed });
+    }
+  }
+
+  function toggleHudDrawer(forceCollapse = null) {
+    state.hudCollapsed = forceCollapse !== null ? forceCollapse : !state.hudCollapsed;
+    document.getElementById('inspector-drawer').classList.toggle('is-collapsed', state.hudCollapsed);
+    document.getElementById('hud-root').classList.toggle('is-space-only', state.hudCollapsed);
+    const toggleBtn = document.getElementById('btn-toggle-hud');
+    toggleBtn.setAttribute('aria-pressed', String(state.hudCollapsed));
+    toggleBtn.classList.toggle('is-active', state.hudCollapsed);
+    toggleBtn.textContent = state.hudCollapsed ? 'Inspector' : '✦ Ver solo espacio';
+    if (physics && (state.camMode === 'guided' || state.camMode === 'ride')) {
+      physics.flyToStep(currentStep(), { hudCollapsed: state.hudCollapsed });
+    }
+  }
+
+  function renderPhaseBar() {
+    const sc = currentScenario();
+    const bar = document.getElementById('phase-bar');
+    bar.innerHTML = '';
+    const phases = sc.phases || [];
+    phases.forEach((ph, i) => {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'phase-sep';
+        sep.textContent = '▸';
+        sep.setAttribute('aria-hidden', 'true');
+        bar.appendChild(sep);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `phase-chip tone-${ph.tone || 'ida'}`;
+      const isActive = ph.steps.includes(state.stepIndex);
+      const maxStep = Math.max(...ph.steps);
+      if (isActive) btn.classList.add('is-active');
+      else if (maxStep < state.stepIndex) btn.classList.add('is-done');
+      btn.textContent = ph.label;
+      btn.title = `Ir a fase: ${ph.label} (Paso ${ph.steps[0] + 1})`;
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.stepIndex = ph.steps[0];
+        setInspectorTab('payload');
+        renderStep();
+      });
+      bar.appendChild(btn);
+    });
+  }
+
+  function renderTimeline() {
+    const sc = currentScenario();
+    const wrap = document.getElementById('timeline-dots');
+    wrap.innerHTML = '';
+    sc.steps.forEach((st, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `timeline-dot dir-${st.direction || 'ida'}`;
+      if (idx < state.stepIndex) btn.classList.add('is-done');
+      if (idx === state.stepIndex) btn.classList.add('is-current');
+      btn.title = `Paso ${idx + 1} (${st.directionLabel}): ${st.title}`;
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.stepIndex = idx;
+        setInspectorTab('payload');
+        renderStep();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderStep() {
+    const sc = currentScenario();
+    const st = currentStep();
+
+    // Top mode pills & view switcher query param
+    document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.mode === state.mode));
+    syncSwitchLink2D();
+
+    // Console direction accent & badges
+    const dir = st.direction || 'ida';
+    document.getElementById('console-bar').setAttribute('data-dir', dir);
+    document.getElementById('step-counter').textContent = `Paso ${state.stepIndex + 1} / ${sc.steps.length}`;
+
+    const dirBadge = document.getElementById('step-dir-badge');
+    dirBadge.textContent = st.directionLabel || '→ DE IDA';
+    dirBadge.className = `dir-badge dir-${dir}`;
+
+    const ft = document.getElementById('step-flow-tag');
+    ft.textContent = st.flowLabel;
+    ft.className = `flow-tag ${st.flowType}`;
+    document.getElementById('step-title').textContent = st.title;
+    document.getElementById('step-desc').textContent = st.desc;
+
+    // 3-column Entra -> Procesa -> Sale strip + Key Takeaway
+    const io = st.ioTransform || { in: '—', process: '—', out: '—' };
+    document.getElementById('io-in').textContent = io.in;
+    document.getElementById('io-proc').textContent = io.process;
+    document.getElementById('io-out').textContent = io.out;
+    document.getElementById('step-takeaway').textContent = st.keyTakeaway || st.note || '';
+
+    document.getElementById('btn-prev').disabled = state.stepIndex === 0;
+    document.getElementById('btn-next').disabled = state.stepIndex === sc.steps.length - 1;
+
+    // Metrics
+    const banner = document.getElementById('state-banner');
+    banner.className = `state-banner state-${st.modelState}`;
+    document.getElementById('state-title').textContent = st.stateTitle;
+    document.getElementById('state-sub').textContent = st.stateSub;
+
+    document.getElementById('m-iter').textContent = st.iter;
+    document.getElementById('m-iter-sub').textContent = st.iterSub;
+
+    const totalTok = st.kvCached + st.kvNew + st.kvGen;
+    const kvFillRatio = Math.min(1, totalTok / 1000);
+    state.kvFillRatio = kvFillRatio;
+    document.getElementById('m-tokens').textContent = `${totalTok.toLocaleString('es-AR')} tok`;
+
+    const totalLat = st.latLlm + st.latSys;
+    document.getElementById('m-latency').textContent = `${totalLat.toLocaleString('es-AR')} ms`;
+    document.getElementById('m-latency-sub').textContent = `LLM ${st.latLlm} · Sys ${st.latSys}`;
+
+    const realPct = ((totalTok / MAX_CTX) * 100).toFixed(1);
+    document.getElementById('kv-ratio').textContent = `${realPct}% · ${(totalTok * 0.124).toFixed(1)} MB`;
+    const scale = 1150;
+    document.getElementById('kv-cached').style.width = `${Math.min(100, (st.kvCached / scale) * 100)}%`;
+    document.getElementById('kv-new').style.width = `${Math.min(100, (st.kvNew / scale) * 100)}%`;
+    document.getElementById('kv-gen').style.width = `${Math.min(100, (st.kvGen / scale) * 100)}%`;
+
+    if (totalLat > 0) {
+      const lp = Math.round((st.latLlm / totalLat) * 100);
+      document.getElementById('lat-llm-bar').style.width = `${lp}%`;
+      document.getElementById('lat-sys-bar').style.width = `${100 - lp}%`;
+      document.getElementById('lat-split').textContent = `LLM ${lp}% · Sys ${100 - lp}%`;
+    } else {
+      document.getElementById('lat-llm-bar').style.width = '0%';
+      document.getElementById('lat-sys-bar').style.width = '0%';
+      document.getElementById('lat-split').textContent = '0% / 0%';
+    }
+
+    // Payload inspector
+    document.getElementById('payload-format-tag').textContent = st.format;
+    document.getElementById('payload-route').textContent = `${st.directionLabel} · ${st.route}`;
+    const noteEl = document.getElementById('payload-note');
+    noteEl.textContent = st.note;
+    noteEl.className = `payload-note tone-${st.noteTone || 'cyan'}`;
+    document.getElementById('payload-code').innerHTML = highlightPayload(st.payload);
+
+    const logitsBox = document.getElementById('logits-container');
+    if (st.logits && st.logits.length) {
+      logitsBox.hidden = false;
+      logitsBox.innerHTML = `
+        <div class="logits-box">
+          <div class="logits-title">Top-3 Logits (Softmax)</div>
+          ${st.logits.map((it) => `
+            <div class="logit-row">
+              <span class="logit-tok">${escapeHtml(it.token)}</span>
+              <div class="logit-bar-bg"><div class="logit-bar-fill ${it.masked ? 'masked' : ''}" style="width:${Math.max(it.prob * 100, it.masked ? 4 : 2).toFixed(1)}%"></div></div>
+              <span class="logit-prob">${it.masked ? '0.0%' : `${(it.prob * 100).toFixed(1)}%`}</span>
+            </div>
+          `).join('')}
+        </div>`;
+    } else {
+      logitsBox.hidden = true;
+      logitsBox.innerHTML = '';
+    }
+
+    // Sync 3D visuals, physics step impulse & spacecraft camera choreography
+    visuals.setStepVisuals({
+      scenario: sc,
+      step: st,
+      stepIndex: state.stepIndex,
+      kvFillRatio,
+    });
+    physics.applyStepImpulse(st);
+    physics.flyToStep(st, { hudCollapsed: state.hudCollapsed });
+    renderPhaseBar();
+    renderTimeline();
+  }
+
+  // Playback engine
+  function updatePlayBtn() {
+    document.getElementById('btn-play-icon').textContent = state.playing ? '❚❚' : '▶';
+    document.getElementById('btn-play-label').textContent = state.playing ? 'Pausa' : 'Viajar';
+  }
+  function scheduleTick() {
+    clearTimeout(state.playTimer);
+    if (!state.playing) return;
+    state.playTimer = setTimeout(() => {
+      const sc = currentScenario();
+      if (state.stepIndex < sc.steps.length - 1) {
+        state.stepIndex += 1;
+        setInspectorTab('payload');
+        renderStep();
+        scheduleTick();
+      } else {
+        stopPlayback();
+      }
+    }, 3400 / state.speed);
+  }
+  function startPlayback() {
+    const sc = currentScenario();
+    if (state.stepIndex >= sc.steps.length - 1) state.stepIndex = 0;
+    state.playing = true;
+    setInspectorTab('payload');
+    updatePlayBtn();
+    renderStep();
+    scheduleTick();
+  }
+  function stopPlayback() {
+    state.playing = false;
+    clearTimeout(state.playTimer);
+    updatePlayBtn();
+  }
+  function togglePlayback() { state.playing ? stopPlayback() : startPlayback(); }
+  function stepNext() {
+    stopPlayback();
+    if (state.stepIndex < currentScenario().steps.length - 1) {
+      state.stepIndex += 1;
+      setInspectorTab('payload');
+      renderStep();
+    }
+  }
+  function stepPrev() {
+    stopPlayback();
+    if (state.stepIndex > 0) {
+      state.stepIndex -= 1;
+      setInspectorTab('payload');
+      renderStep();
+    }
+  }
+  function resetSim() {
+    stopPlayback();
+    state.stepIndex = 0;
+    setInspectorTab('payload');
+    renderStep();
+  }
+  function setMode(mode) {
+    if (!SCENARIOS[mode]) return;
+    stopPlayback();
+    state.mode = mode;
+    state.stepIndex = 0;
+    setInspectorTab('payload');
+    renderStep();
+  }
+
+  // Wire UI Buttons
+  document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('.cam-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.camMode = b.dataset.cam;
+      document.querySelectorAll('.cam-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      physics.setCamMode(state.camMode);
+      if (state.camMode === 'guided' || state.camMode === 'ride' || state.camMode === 'overview') {
+        physics.flyToStep(currentStep(), { hudCollapsed: state.hudCollapsed });
+      }
+    });
+  });
+  document.getElementById('btn-probe').addEventListener('click', () => {
+    physics.launchProbe();
+    updateRapierBadge();
+  });
+  document.getElementById('btn-impulse').addEventListener('click', () => {
+    physics.triggerShockwave();
+  });
+  document.getElementById('btn-toggle-hud').addEventListener('click', () => toggleHudDrawer());
+  document.getElementById('btn-play').addEventListener('click', togglePlayback);
+  document.getElementById('btn-prev').addEventListener('click', stepPrev);
+  document.getElementById('btn-next').addEventListener('click', stepNext);
+  document.getElementById('btn-reset').addEventListener('click', resetSim);
+  document.querySelectorAll('.speed-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.speed = parseFloat(b.dataset.speed);
+      document.querySelectorAll('.speed-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      if (state.playing) scheduleTick();
+    });
+  });
+  document.getElementById('tab-payload').addEventListener('click', () => setInspectorTab('payload'));
+  document.getElementById('tab-node').addEventListener('click', () => {
+    setInspectorTab('node');
+    renderNodeInspector();
+  });
+
+  window.addEventListener('resize', () => visuals.resize(window.innerWidth, window.innerHeight));
+
+  /* ==========================================================================
+     6. PER-FRAME ANIMATION LOOP (Exact Physics -> Visuals -> Camera -> Labels -> Render)
+     ========================================================================== */
+  let lastTime = performance.now();
+  let elapsed = 0;
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    elapsed += dt;
+
+    const step = currentStep();
+    const coreFiring = Boolean(step && step.activeNodes.includes('core'));
+    const totalTok = step ? step.kvCached + step.kvNew + step.kvGen : 0;
+    const kvFillRatio = Math.min(1, totalTok / 1000);
+
+    // 1. Step Rapier3D zero-G spring physics, 72 token crystals, probes & shockwaves
+    physics.stepPhysics(dt, elapsed);
+
+    // 2. Update shaders, neural cloud, internal 3D holographic artifacts (KV pillars) & packets
+    visuals.updateVisuals({
+      dt,
+      elapsed,
+      coreFiring,
+      speed: state.speed,
+      kvFillRatio,
+    });
+
+    // 3. Update spacecraft camera choreography + WASD/QE/Shift thrusters
+    physics.updateCamera(dt, elapsed, { step, keysHeld });
+
+    // 4. Project 3D bubble pill labels to screen coordinates
+    visuals.updateLabels();
+
+    // 5. Render frame via HDR EffectComposer + UnrealBloomPass (or direct fallback)
+    visuals.renderFrame();
+
+    // Update live Rapier body & active probe badge
+    updateRapierBadge();
+  }
+
+  // Initial state + hide startup loader
+  physics.setCamMode(state.camMode);
+  renderNodeInspector();
+  renderStep();
+  updateRapierBadge();
+  window.__explorer3D = { state, visuals, physics, inspectAndFlyToNode, setMode, stepNext, stepPrev, resetSim };
+  requestAnimationFrame(tick);
+
+  setTimeout(() => loaderEl.classList.add('is-hidden'), 320);
+}
+
+boot().catch((err) => {
+  console.error('Boot error:', err);
+  document.getElementById('loader-text').textContent = `Error al iniciar 3D: ${err.message}`;
+});
+</script>
+</body>
+</html>
