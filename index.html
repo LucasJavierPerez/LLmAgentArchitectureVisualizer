@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arquitectura IA 3D · Viaje Espacial por las 5 Capas y MCP</title>
 <meta name="description" content="Exploración espacial interactiva en Three.js y Rapier3D de las 5 capas de ingeniería determinista que rodean a un modelo de IA pasivo y se conectan a software real mediante MCP.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='36%25' cy='32%25' r='68%25'%3E%3Cstop offset='0%25' stop-color='%236ee7b7'/%3E%3Cstop offset='48%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%230b1329'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='url(%23g)' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23a7f3d0' stroke-width='1.6' stroke-dasharray='4 3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23ecfeff'/%3E%3C/svg%3E">
@@ -146,7 +146,11 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   grid-template-columns: 1fr auto;
   grid-template-rows: auto 1fr auto;
   gap: 12px;
-  padding: 14px 16px;
+  padding:
+    calc(14px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .hud > * { pointer-events: none; }
@@ -1069,18 +1073,357 @@ a.view-pill:hover {
   .flight-hint { display: none; }
 }
 
-@media (max-width: 760px) {
-  .io-strip {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-  .io-arrow { display: none; }
-}
-
 @media (max-height: 820px) {
   .console-bar { gap: 5px; padding: 9px 13px; }
   .step-desc { font-size: 0.75rem; }
   .io-val { font-size: 0.7rem; }
+}
+
+/* ============================================================================
+   RESPONSIVE LAYER — desktop (> 1020px) is untouched above this point.
+   Helper wrappers are inert on desktop (display: contents / display: none).
+   ============================================================================ */
+.top-strip { display: contents; }
+.console-copy { display: contents; }
+.details-toggle { display: none; }
+.drawer-head { display: none; }
+.drawer-backdrop { display: none; }
+
+/* ---------- Tablet & phone (<= 960px): overlay inspector, slim top bar ---------- */
+@media (max-width: 960px) {
+  html, body { overflow-x: hidden; overscroll-behavior: none; }
+
+  .hud {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding:
+      calc(8px + env(safe-area-inset-top, 0px))
+      calc(10px + env(safe-area-inset-right, 0px))
+      calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(10px + env(safe-area-inset-left, 0px));
+  }
+
+  .flight-hint { display: none; }
+
+  /* -- Slim top bar: Row 1 = title + view switcher, Row 2 = scrollable controls strip -- */
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+  }
+  .brand { flex: 1 1 0; min-width: 0; }
+  .brand-eyebrow, .brand-sub { display: none; }
+  .brand h1 {
+    font-size: clamp(0.84rem, 3.4vw, 1.05rem);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .top-controls { display: contents; }
+  .view-switcher { order: 2; flex: none; padding: 3px; }
+  .view-pill { padding: 5px 10px; font-size: 0.76rem; }
+  .vp-long { display: none; }
+
+  .top-strip {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 22px 0 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  }
+  .top-strip::-webkit-scrollbar { display: none; }
+  .top-strip > * { flex: 0 0 auto; }
+  .top-strip .pill-group { flex-wrap: nowrap; padding: 2px; gap: 2px; }
+  .top-strip .mode-btn,
+  .top-strip .cam-btn,
+  .top-strip .action-pill { flex-shrink: 0; white-space: nowrap; }
+  .top-strip .mode-btn, .top-strip .cam-btn { padding: 6px 10px; font-size: 0.76rem; }
+  .top-strip .action-pill { padding: 7px 11px; font-size: 0.74rem; }
+  .action-pill:hover { transform: none; }
+
+  /* -- Console: no space-only collapsing (the drawer no longer shares the layout) -- */
+  .console-bar {
+    max-width: none;
+    width: 100%;
+    background: rgba(9, 16, 32, 0.93);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .hud.is-space-only .console-bar .step-desc { display: block; }
+  .hud.is-space-only .console-bar .io-strip { display: grid; }
+  .hud.is-space-only .console-bar .takeaway-row { display: flex; }
+  .hud.is-space-only .console-bar .legend-row { display: flex; }
+  .hud.is-space-only .console-bar { max-width: none; padding: 9px 13px; gap: 5px; }
+
+  /* -- Inspector = bottom sheet overlay with scrim -- */
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(2, 6, 18, 0.66);
+    -webkit-tap-highlight-color: transparent;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 240ms ease, visibility 0s linear 240ms;
+  }
+  .hud.is-drawer-open .drawer-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 240ms ease;
+  }
+
+  .inspector-drawer {
+    position: fixed;
+    z-index: 50;
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    top: auto;
+    width: auto;
+    max-width: none;
+    max-height: 82vh;
+    max-height: 82dvh;
+    padding: 10px;
+    border-radius: 20px;
+    background: var(--panel-bg-solid);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 -12px 50px rgba(2, 6, 18, 0.78);
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .inspector-drawer.is-collapsed {
+    transform: translateY(calc(100% + 40px));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 320ms var(--ease-bubble), opacity 240ms, visibility 0s linear 320ms;
+  }
+
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: -10px;
+    z-index: 3;
+    flex: none;
+    margin: -10px -10px 0;
+    padding: 10px 12px;
+    background: rgba(11, 20, 39, 0.99);
+    border-bottom: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+  }
+  .drawer-title {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+  }
+  .drawer-close {
+    flex: none;
+    min-height: 34px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: rgba(18, 33, 64, 0.95);
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .inspector-drawer > .panel { flex: none; }
+  .inspector-card { display: block; flex: none; }
+  .inspector-body { overflow: visible; min-width: 0; }
+  .inspector-tabs { flex-wrap: wrap; }
+  .panel-kicker { flex-wrap: wrap; gap: 4px 8px; }
+  .bar-head { flex-wrap: wrap; gap: 2px 8px; }
+  .metric-sub, .payload-route { overflow-wrap: anywhere; }
+}
+
+/* ---------- Phone (<= 768px): compact collapsible bottom dock ---------- */
+@media (max-width: 768px) {
+  .hud .console-bar,
+  .hud.is-space-only .console-bar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    border-left-width: 3px;
+  }
+  .console-bar.is-details-open {
+    max-height: calc(100vh - 126px);
+    max-height: calc(100dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .console-bar .phase-top-row,
+  .console-bar .controls-row,
+  .console-bar .controls-right { display: contents; }
+
+  /* Row 1-2: Paso X / Y + compact badge + Detalles, then the step title */
+  .console-bar .step-head { order: 1; flex: 1 1 100%; min-width: 0; gap: 5px 6px; }
+  .console-bar .step-pill { order: 1; font-size: 0.66rem; padding: 3px 8px; white-space: nowrap; }
+  .console-bar .dir-badge { order: 2; font-size: 0.66rem; padding: 3px 9px; white-space: nowrap; box-shadow: none; }
+  .console-bar .dir-badge .dir-extra { display: none; }
+  .console-bar .details-toggle {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    min-height: 26px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: rgba(18, 33, 64, 0.9);
+    color: #cfe4ff;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .console-bar .details-toggle[aria-expanded="true"] {
+    border-color: rgba(56, 189, 248, 0.7);
+    background: rgba(14, 116, 144, 0.38);
+    color: #fff;
+  }
+  .console-bar .step-title {
+    order: 4;
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 0.86rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .console-bar .flow-tag { display: none; order: 5; }
+  .console-bar.is-details-open .flow-tag { display: inline-flex; }
+
+  /* Collapsed by default: verbose pedagogical content */
+  .console-bar .console-copy,
+  .console-bar .phase-bar,
+  .console-bar .legend-row,
+  .console-bar .controls-right .pill-group { display: none; }
+  .hud .console-bar:not(.is-details-open) .legend-row { display: none; }
+
+  .console-bar.is-details-open .console-copy {
+    order: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-height: 44vh;
+    max-height: 44dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    animation: details-in 220ms ease both;
+  }
+  .console-bar.is-details-open .phase-bar { order: 3; display: flex; flex: 1 1 100%; }
+  .console-bar.is-details-open .legend-row { order: 4; display: flex; flex: 1 1 100%; }
+  .console-bar.is-details-open .controls-right .pill-group {
+    order: 5;
+    display: inline-flex;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .console-bar .speed-btn { flex: 1; padding: 6px 8px; }
+
+  .hud.is-space-only .console-bar.is-details-open .step-desc { display: block; }
+  .hud.is-space-only .console-bar.is-details-open .io-strip { display: grid; }
+  .hud.is-space-only .console-bar.is-details-open .takeaway-row { display: flex; }
+  .hud.is-space-only .console-bar.is-details-open .legend-row { display: flex; }
+
+  /* Stacked 1·Entra → 2·Procesa → 3·Sale */
+  .io-strip { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .io-arrow {
+    display: block;
+    justify-self: center;
+    align-self: auto;
+    height: 12px;
+    line-height: 12px;
+    font-size: 0.7rem;
+    transform: rotate(90deg);
+  }
+  .takeaway-row { flex-wrap: wrap; gap: 2px 7px; }
+
+  /* Last row: timeline dots + transport */
+  .console-bar .timeline-dots { order: 6; flex: 1 1 0; min-width: 0; flex-wrap: nowrap; gap: 3px; }
+  .console-bar .timeline-dot { flex: 1 1 0; min-width: 2px; max-width: 14px; width: auto; height: 6px; }
+  .console-bar .timeline-dot.is-current { flex-grow: 2.4; max-width: 26px; width: auto; }
+  .console-bar .transport { order: 7; flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
+  .console-bar .ctrl-btn { min-width: 36px; height: 36px; padding: 0 10px; font-size: 0.78rem; }
+  .console-bar .ctrl-btn.primary { min-width: 0; padding: 0 14px; }
+  .console-bar .ctrl-btn:hover:not(:disabled) { transform: none; }
+  .console-bar .ctrl-btn .btn-label { display: none; }
+}
+
+@keyframes details-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Small phones (<= 640px): compact 3D labels, tighter drawer ---------- */
+@media (max-width: 640px) {
+  .bubble-tag { padding: 3px 8px; }
+  .bubble-tag-title { font-size: 0.68rem; }
+  .bubble-tag-sub { display: none; font-size: 0.58rem; }
+  .bubble-tag.is-active .bubble-tag-sub { display: block; }
+  .logit-row { grid-template-columns: 84px 1fr 44px; }
+  .metrics-panel { padding: 10px 11px; }
+  .inspector-body { padding: 10px 11px; }
+}
+
+/* ---------- Narrow landscape: single-row top bar, short dock ---------- */
+@media (max-width: 960px) and (max-height: 500px) {
+  .hud {
+    gap: 6px;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .topbar { flex-wrap: nowrap; padding: 6px 10px; gap: 8px; }
+  .brand { flex: 0 1 150px; }
+  .brand h1 { font-size: 0.8rem; }
+  .top-strip { order: 2; flex: 1 1 0; }
+  .view-switcher { order: 3; }
+  .console-bar .step-title { -webkit-line-clamp: 1; }
+  .console-bar.is-details-open {
+    max-height: calc(100vh - 80px);
+    max-height: calc(100dvh - 80px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .console-bar.is-details-open .console-copy { max-height: none; overflow: visible; }
+  .inspector-drawer { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-bar.is-details-open .console-copy { animation: none; }
 }
 </style>
 </head>
@@ -1110,34 +1453,36 @@ a.view-pill:hover {
 
     <div class="top-controls">
       <nav class="view-switcher" aria-label="Cambiar vista del visualizador">
-        <span class="view-pill is-active" aria-current="page">✦ Universo 3D</span>
-        <a class="view-pill" id="link-switch-2d" href="./basico/" title="Cambiar a la vista Grafo 2D conservando el escenario actual">◈ Grafo 2D</a>
+        <span class="view-pill is-active" aria-current="page"><span>✦ <span class="vp-long">Universo </span>3D</span></span>
+        <a class="view-pill" id="link-switch-2d" href="./basico/" title="Cambiar a la vista Grafo 2D conservando el escenario actual"><span>◈ <span class="vp-long">Grafo </span>2D</span></a>
       </nav>
 
-      <nav class="pill-group" aria-label="Escenarios">
-        <button type="button" class="mode-btn" data-mode="pure"><span class="mode-num">1</span>Puro</button>
-        <button type="button" class="mode-btn" data-mode="rag"><span class="mode-num">2</span>RAG</button>
-        <button type="button" class="mode-btn is-active" data-mode="agent"><span class="mode-num">3</span>Agente + MCP</button>
-      </nav>
+      <div class="top-strip">
+        <nav class="pill-group" aria-label="Escenarios">
+          <button type="button" class="mode-btn" data-mode="pure"><span class="mode-num">1</span>Puro</button>
+          <button type="button" class="mode-btn" data-mode="rag"><span class="mode-num">2</span>RAG</button>
+          <button type="button" class="mode-btn is-active" data-mode="agent"><span class="mode-num">3</span>Agente + MCP</button>
+        </nav>
 
-      <div class="pill-group" role="group" aria-label="Modo de cámara">
-        <button type="button" class="cam-btn is-active" data-cam="guided" title="La cámara viaja automáticamente de planeta en planeta">Viaje Guiado</button>
-        <button type="button" class="cam-btn" data-cam="ride" title="Acompaña al paquete de datos por el tubo activo">Seguir Paquete</button>
-        <button type="button" class="cam-btn" data-cam="overview" title="Órbita panorámica de todo el sistema solar">Panorámica</button>
-        <button type="button" class="cam-btn" data-cam="free" title="Vuelo libre con mouse + WASD/QE + Shift">Libre</button>
+        <div class="pill-group" role="group" aria-label="Modo de cámara">
+          <button type="button" class="cam-btn is-active" data-cam="guided" title="La cámara viaja automáticamente de planeta en planeta">Viaje Guiado</button>
+          <button type="button" class="cam-btn" data-cam="ride" title="Acompaña al paquete de datos por el tubo activo">Seguir Paquete</button>
+          <button type="button" class="cam-btn" data-cam="overview" title="Órbita panorámica de todo el sistema solar">Panorámica</button>
+          <button type="button" class="cam-btn" data-cam="free" title="Vuelo libre con mouse + WASD/QE + Shift">Libre</button>
+        </div>
+
+        <button type="button" class="action-pill probe-accent" id="btn-probe" title="Lanza una sonda cinética en Rapier3D (tecla P)">
+          ◎ Sonda
+        </button>
+
+        <button type="button" class="action-pill pulse-accent" id="btn-impulse" title="Lanza una onda física en Rapier3D (tecla F)">
+          ✦ Pulso
+        </button>
+
+        <button type="button" class="action-pill space-toggle" id="btn-toggle-hud" aria-pressed="false" title="Alternar entre vista despejada del espacio e Inspector técnico (tecla H)">
+          ✦ Ver solo espacio
+        </button>
       </div>
-
-      <button type="button" class="action-pill probe-accent" id="btn-probe" title="Lanza una sonda cinética en Rapier3D (tecla P)">
-        ◎ Sonda
-      </button>
-
-      <button type="button" class="action-pill pulse-accent" id="btn-impulse" title="Lanza una onda física en Rapier3D (tecla F)">
-        ✦ Pulso
-      </button>
-
-      <button type="button" class="action-pill space-toggle" id="btn-toggle-hud" aria-pressed="false" title="Alternar entre vista despejada del espacio e Inspector técnico (tecla H)">
-        ✦ Ver solo espacio
-      </button>
     </div>
   </header>
 
@@ -1160,33 +1505,36 @@ a.view-pill:hover {
 
     <div class="step-head">
       <span class="step-pill" id="step-counter">Paso 1 / 14</span>
-      <span class="dir-badge dir-ida" id="step-dir-badge">→ DE IDA · Hacia el Núcleo</span>
+      <span class="dir-badge dir-ida" id="step-dir-badge"><span class="dir-text">→ DE IDA<span class="dir-extra"> · Hacia el Núcleo</span></span></span>
       <span class="flow-tag telemetry" id="step-flow-tag">Guardrails Entrada</span>
       <h2 class="step-title" id="step-title">—</h2>
+      <button type="button" class="details-toggle" id="btn-console-details" aria-expanded="false" aria-controls="console-copy">Detalles ▾</button>
     </div>
 
-    <p class="step-desc" id="step-desc">—</p>
+    <div class="console-copy" id="console-copy">
+      <p class="step-desc" id="step-desc">—</p>
 
-    <div class="io-strip" aria-label="Transformación de datos en este paso">
-      <div class="io-cell io-in">
-        <span class="io-kicker">1 · Entra</span>
-        <span class="io-val" id="io-in">—</span>
+      <div class="io-strip" aria-label="Transformación de datos en este paso">
+        <div class="io-cell io-in">
+          <span class="io-kicker">1 · Entra</span>
+          <span class="io-val" id="io-in">—</span>
+        </div>
+        <span class="io-arrow" aria-hidden="true">→</span>
+        <div class="io-cell io-proc">
+          <span class="io-kicker">2 · Procesa esta capa</span>
+          <span class="io-val" id="io-proc">—</span>
+        </div>
+        <span class="io-arrow" aria-hidden="true">→</span>
+        <div class="io-cell io-out">
+          <span class="io-kicker">3 · Sale</span>
+          <span class="io-val" id="io-out">—</span>
+        </div>
       </div>
-      <span class="io-arrow" aria-hidden="true">→</span>
-      <div class="io-cell io-proc">
-        <span class="io-kicker">2 · Procesa esta capa</span>
-        <span class="io-val" id="io-proc">—</span>
-      </div>
-      <span class="io-arrow" aria-hidden="true">→</span>
-      <div class="io-cell io-out">
-        <span class="io-kicker">3 · Sale</span>
-        <span class="io-val" id="io-out">—</span>
-      </div>
-    </div>
 
-    <div class="takeaway-row">
-      <span class="takeaway-kicker">Clave didáctica</span>
-      <span id="step-takeaway">—</span>
+      <div class="takeaway-row">
+        <span class="takeaway-kicker">Clave didáctica</span>
+        <span id="step-takeaway">—</span>
+      </div>
     </div>
 
     <div class="controls-row">
@@ -1195,9 +1543,9 @@ a.view-pill:hover {
           <span id="btn-play-icon">▶</span>
           <span id="btn-play-label">Viajar</span>
         </button>
-        <button type="button" class="ctrl-btn" id="btn-prev" title="Paso anterior (←)">← Anterior</button>
-        <button type="button" class="ctrl-btn" id="btn-next" title="Paso siguiente (→)">Siguiente →</button>
-        <button type="button" class="ctrl-btn" id="btn-reset" title="Reiniciar (R)">↺ Reiniciar</button>
+        <button type="button" class="ctrl-btn" id="btn-prev" title="Paso anterior (←)" aria-label="Paso anterior"><span class="ctrl-inner">← <span class="btn-label">Anterior</span></span></button>
+        <button type="button" class="ctrl-btn" id="btn-next" title="Paso siguiente (→)" aria-label="Paso siguiente"><span class="ctrl-inner"><span class="btn-label">Siguiente </span>→</span></button>
+        <button type="button" class="ctrl-btn" id="btn-reset" title="Reiniciar (R)" aria-label="Reiniciar"><span class="ctrl-inner">↺ <span class="btn-label">Reiniciar</span></span></button>
       </div>
 
       <div class="controls-right">
@@ -1217,8 +1565,15 @@ a.view-pill:hover {
     </div>
   </section>
 
+  <!-- Mobile scrim behind the inspector sheet (inert on desktop) -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+
   <!-- Right Collapsible Technical Inspector -->
   <aside class="inspector-drawer hud-box" id="inspector-drawer" aria-label="Inspector técnico en tiempo real">
+    <div class="drawer-head">
+      <span class="drawer-title">Inspector técnico</span>
+      <button type="button" class="drawer-close" id="btn-drawer-close" aria-label="Cerrar inspector">✕ Cerrar</button>
+    </div>
     <section class="panel metrics-panel">
       <div class="panel-kicker">
         <span>Telemetría en Vivo</span>
@@ -2035,6 +2390,7 @@ const SCENARIOS = {
 /* ============================================================================
    2. STATE & HELPERS
    ============================================================================ */
+const MOBILE_MAX_WIDTH = 960;
 const state = {
   mode: 'agent',
   stepIndex: 0,
@@ -2043,7 +2399,7 @@ const state = {
   camMode: 'guided', // 'guided' | 'ride' | 'overview' | 'free'
   selectedNodeId: 'core',
   activeTab: 'payload',
-  hudCollapsed: false,
+  hudCollapsed: window.innerWidth <= MOBILE_MAX_WIDTH, // phones/tablets land on the open 3D scene; Inspector is an overlay sheet
   kvFillRatio: 0,
   playTimer: null,
 };
@@ -2189,6 +2545,7 @@ async function boot() {
     else if (k === 'f') { physics.triggerShockwave(); }
     else if (k === 'p') { physics.launchProbe(); updateRapierBadge(); }
     else if (k === 'h') { toggleHudDrawer(); }
+    else if (e.key === 'Escape' && isCompactViewport() && !state.hudCollapsed) { toggleHudDrawer(true); }
     else if (k === '1') { setMode('pure'); }
     else if (k === '2') { setMode('rag'); }
     else if (k === '3') { setMode('agent'); }
@@ -2238,20 +2595,43 @@ async function boot() {
     setInspectorTab('node');
     renderNodeInspector();
     if (physics) {
-      physics.flyToNode(nodeId, { hudCollapsed: state.hudCollapsed });
+      physics.flyToNode(nodeId, hudFlightOpts());
     }
   }
 
-  function toggleHudDrawer(forceCollapse = null) {
-    state.hudCollapsed = forceCollapse !== null ? forceCollapse : !state.hudCollapsed;
-    document.getElementById('inspector-drawer').classList.toggle('is-collapsed', state.hudCollapsed);
-    document.getElementById('hud-root').classList.toggle('is-space-only', state.hudCollapsed);
+  const isCompactViewport = () => window.innerWidth <= MOBILE_MAX_WIDTH;
+  // On phones/tablets the Inspector is an overlay sheet, so the camera never needs to leave room for a side drawer.
+  function hudFlightOpts() {
+    return { hudCollapsed: state.hudCollapsed || isCompactViewport() };
+  }
+
+  function applyHudState() {
+    const drawer = document.getElementById('inspector-drawer');
+    drawer.classList.toggle('is-collapsed', state.hudCollapsed);
+    drawer.inert = state.hudCollapsed;
+    const hudRoot = document.getElementById('hud-root');
+    hudRoot.classList.toggle('is-space-only', state.hudCollapsed);
+    hudRoot.classList.toggle('is-drawer-open', !state.hudCollapsed);
     const toggleBtn = document.getElementById('btn-toggle-hud');
     toggleBtn.setAttribute('aria-pressed', String(state.hudCollapsed));
     toggleBtn.classList.toggle('is-active', state.hudCollapsed);
     toggleBtn.textContent = state.hudCollapsed ? 'Inspector' : '✦ Ver solo espacio';
+  }
+
+  function toggleConsoleDetails(forceOpen = null) {
+    const bar = document.getElementById('console-bar');
+    const open = forceOpen !== null ? forceOpen : !bar.classList.contains('is-details-open');
+    bar.classList.toggle('is-details-open', open);
+    const btn = document.getElementById('btn-console-details');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Detalles ▴' : 'Detalles ▾';
+  }
+
+  function toggleHudDrawer(forceCollapse = null) {
+    state.hudCollapsed = forceCollapse !== null ? forceCollapse : !state.hudCollapsed;
+    applyHudState();
     if (physics && (state.camMode === 'guided' || state.camMode === 'ride')) {
-      physics.flyToStep(currentStep(), { hudCollapsed: state.hudCollapsed });
+      physics.flyToStep(currentStep(), hudFlightOpts());
     }
   }
 
@@ -2322,7 +2702,19 @@ async function boot() {
     document.getElementById('step-counter').textContent = `Paso ${state.stepIndex + 1} / ${sc.steps.length}`;
 
     const dirBadge = document.getElementById('step-dir-badge');
-    dirBadge.textContent = st.directionLabel || '→ DE IDA';
+    const dirFull = st.directionLabel || '→ DE IDA';
+    const dirCut = dirFull.indexOf(' · ');
+    const dirText = document.createElement('span');
+    dirText.className = 'dir-text';
+    dirText.appendChild(document.createTextNode(dirCut === -1 ? dirFull : dirFull.slice(0, dirCut)));
+    if (dirCut !== -1) {
+      const dirExtra = document.createElement('span');
+      dirExtra.className = 'dir-extra';
+      dirExtra.textContent = dirFull.slice(dirCut);
+      dirText.appendChild(dirExtra);
+    }
+    dirBadge.replaceChildren(dirText);
+    dirBadge.title = dirFull;
     dirBadge.className = `dir-badge dir-${dir}`;
 
     const ft = document.getElementById('step-flow-tag');
@@ -2412,7 +2804,7 @@ async function boot() {
       kvFillRatio,
     });
     physics.applyStepImpulse(st);
-    physics.flyToStep(st, { hudCollapsed: state.hudCollapsed });
+    physics.flyToStep(st, hudFlightOpts());
     renderPhaseBar();
     renderTimeline();
   }
@@ -2491,7 +2883,7 @@ async function boot() {
       document.querySelectorAll('.cam-btn').forEach((x) => x.classList.toggle('is-active', x === b));
       physics.setCamMode(state.camMode);
       if (state.camMode === 'guided' || state.camMode === 'ride' || state.camMode === 'overview') {
-        physics.flyToStep(currentStep(), { hudCollapsed: state.hudCollapsed });
+        physics.flyToStep(currentStep(), hudFlightOpts());
       }
     });
   });
@@ -2503,6 +2895,9 @@ async function boot() {
     physics.triggerShockwave();
   });
   document.getElementById('btn-toggle-hud').addEventListener('click', () => toggleHudDrawer());
+  document.getElementById('btn-drawer-close').addEventListener('click', () => toggleHudDrawer(true));
+  document.getElementById('drawer-backdrop').addEventListener('click', () => toggleHudDrawer(true));
+  document.getElementById('btn-console-details').addEventListener('click', () => toggleConsoleDetails());
   document.getElementById('btn-play').addEventListener('click', togglePlayback);
   document.getElementById('btn-prev').addEventListener('click', stepPrev);
   document.getElementById('btn-next').addEventListener('click', stepNext);
@@ -2566,6 +2961,7 @@ async function boot() {
 
   // Initial state + hide startup loader
   physics.setCamMode(state.camMode);
+  applyHudState();
   renderNodeInspector();
   renderStep();
   updateRapierBadge();

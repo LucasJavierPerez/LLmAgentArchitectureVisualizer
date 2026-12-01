@@ -36,6 +36,33 @@ function smootherstep(t) {
 }
 
 /**
+ * Computes a smooth camera pullback multiplier for narrow/portrait viewports
+ * where Three.js's vertical-FOV PerspectiveCamera narrows horizontal FOV.
+ * Returns exactly 1.0 when aspect >= 1.15 so desktop/landscape framing is unchanged.
+ *
+ * @param {THREE.PerspectiveCamera} camera
+ * @returns {number}
+ */
+function portraitPullbackFactor(camera) {
+  const aspect = camera?.aspect || 1.6;
+  if (aspect >= 1.15) return 1.0;
+
+  const vFovHalfRad = THREE.MathUtils.degToRad((camera?.fov || 48) * 0.5);
+  const tanHalfV = Math.tan(vFovHalfRad);
+  const tanHalfH = tanHalfV * Math.max(aspect, 0.28);
+  const refTanHalfH = tanHalfV * 1.35;
+
+  const aspectRatio = refTanHalfH / tanHalfH;
+  const rawPullback = clamp(1.0 + (aspectRatio - 1.0) * 0.4, 1.0, 1.75);
+  const blend = aspect <= 1.0 ? 1.0 : 1.0 - smootherstep((aspect - 1.0) / 0.15);
+  return clamp(1.0 + (rawPullback - 1.0) * blend, 1.0, 1.75);
+}
+
+function isMobileViewport() {
+  return typeof window !== 'undefined' && window.innerWidth <= 960;
+}
+
+/**
  * Creates the Rapier3D zero-gravity physics simulation and the cinematic
  * traveling spacecraft camera system.
  *
@@ -704,8 +731,15 @@ export async function createPhysicsAndFlight({
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.065;
+  controls.rotateSpeed = 0.85;
   controls.minDistance = 5.0;
-  controls.maxDistance = 95.0;
+  controls.maxDistance = 125.0;
+  if (THREE.TOUCH) {
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+  }
 
   const baseFov = camera.fov || 48;
   let camMode = 'guided';
@@ -911,6 +945,9 @@ export async function createPhysicsAndFlight({
       }
     }
 
+    const portraitPullback = portraitPullbackFactor(camera);
+    const noSideDrawer = hudCollapsed || isMobileViewport();
+
     const off = Array.isArray(step.camOffset) ? step.camOffset : [3.2, 2.8, 15.0];
     const offVec = new THREE.Vector3(off[0], off[1], off[2]);
     let offLen = offVec.length();
@@ -923,36 +960,42 @@ export async function createPhysicsAndFlight({
       // Pull back proportionally to actual 3D separation so both planets
       // and the entire connecting conduit fit comfortably in view.
       const vFovHalfRad = THREE.MathUtils.degToRad((camera.fov || 48) * 0.5);
-      const aspect = clamp(camera.aspect || 1.6, 0.85, 2.2);
+      const aspect = clamp(camera.aspect || 1.6, 0.35, 2.2);
       const tanHalfV = Math.tan(vFovHalfRad);
-      const tanHalfH = tanHalfV * aspect * (hudCollapsed ? 0.86 : 0.72);
+      const tanHalfH = tanHalfV * aspect * (noSideDrawer ? 0.86 : 0.72);
       const fitTan = Math.min(tanHalfV * 0.86, tanHalfH);
       const halfExtent = span * 0.5 + maxRadius * 1.65 + 2.4;
-      const minFitDist = halfExtent / Math.max(fitTan, 0.25);
-      offLen = Math.max(offLen, minFitDist, span * 1.35 + maxRadius * 3.0);
+      const minFitDist = halfExtent / Math.max(fitTan, 0.19);
+      offLen = Math.max(
+        offLen * portraitPullback,
+        minFitDist,
+        (span * 1.35 + maxRadius * 3.0) * (1 + (portraitPullback - 1) * 0.6),
+      );
     } else if (offLen > 18) {
       // Wide panoramic step (e.g., final overview)
-      offLen = Math.max(offLen * 1.45, 34.0);
+      offLen = Math.max(offLen * 1.45, 34.0) * portraitPullback;
     } else {
       // Single-planet close-up
-      offLen = Math.max(offLen, maxRadius * 3.1 + 2.8);
+      offLen = Math.max(offLen, maxRadius * 3.1 + 2.8) * portraitPullback;
     }
 
     const scaledOffset = offDir.multiplyScalar(offLen);
 
     // Shift controls.target slightly right (in camera space) when the right
-    // inspector drawer is open so it never covers the destination planet.
+    // inspector drawer is open on desktop so it never covers the destination planet.
     const lookDir = scaledOffset.clone().negate().normalize();
     const camRight = new THREE.Vector3().crossVectors(lookDir, WORLD_UP);
     if (camRight.lengthSq() < 1e-4) camRight.set(1, 0, 0);
     camRight.normalize();
 
-    const drawerShift = hudCollapsed ? 0 : clamp(offLen * 0.105, 1.15, 3.2);
+    const drawerShift = noSideDrawer ? 0 : clamp(offLen * 0.105, 1.15, 3.2);
+    const portraitYBias =
+      portraitPullback > 1.0 ? -(portraitPullback - 1.0) * (hudCollapsed ? 0.35 : 1.15) : 0;
 
     const goalTarget = centroid
       .clone()
       .addScaledVector(camRight, drawerShift)
-      .add(new THREE.Vector3(0, -0.3, 0));
+      .add(new THREE.Vector3(0, -0.3 + portraitYBias, 0));
     const goalPos = centroid
       .clone()
       .add(scaledOffset)
@@ -976,23 +1019,31 @@ export async function createPhysicsAndFlight({
     userOverride = false;
     holdingNode = true;
     const hudCollapsed = Boolean(opts.hudCollapsed);
+    const noSideDrawer = hudCollapsed || isMobileViewport();
+    const portraitPullback = portraitPullbackFactor(camera);
     const pos = bp.entry.group.position.clone();
     const dir =
       pos.lengthSq() > 0.1
         ? pos.clone().normalize()
         : new THREE.Vector3(0.25, 0.2, 1).normalize();
-    const dist = bp.radius * 3.1 + 3.2;
+    const dist = (bp.radius * 3.1 + 3.2) * portraitPullback;
 
     const rawOffset = dir
       .clone()
       .multiplyScalar(dist * 0.55)
-      .add(new THREE.Vector3(1.2, 1.3, dist * 0.88));
+      .add(
+        new THREE.Vector3(
+          1.2 * portraitPullback,
+          1.3 * portraitPullback,
+          dist * 0.88,
+        ),
+      );
     const lookDir = rawOffset.clone().negate().normalize();
     const camRight = new THREE.Vector3().crossVectors(lookDir, WORLD_UP);
     if (camRight.lengthSq() < 1e-4) camRight.set(1, 0, 0);
     camRight.normalize();
 
-    const drawerShift = hudCollapsed ? 0 : clamp(rawOffset.length() * 0.085, 0.85, 1.8);
+    const drawerShift = noSideDrawer ? 0 : clamp(rawOffset.length() * 0.085, 0.85, 1.8);
 
     const goalTarget = pos.clone().addScaledVector(camRight, drawerShift * 0.55);
     const goalPos = pos
@@ -1109,6 +1160,7 @@ export async function createPhysicsAndFlight({
       } else if (camMode === 'ride') {
         const edgeId = step?.activeEdges?.[0];
         const edgeEntry = edgeId ? flowEdgeEntries.get(edgeId) : null;
+        const ridePullback = 1.0 + (portraitPullbackFactor(camera) - 1.0) * 0.75;
 
         if (edgeEntry?.curve) {
           rideProgress += safeDt * 0.18;
@@ -1126,9 +1178,9 @@ export async function createPhysicsAndFlight({
 
           tmpRideCamGoal
             .copy(tmpRidePt)
-            .addScaledVector(tmpRideTan, -4.6)
-            .addScaledVector(tmpRideSide, 3.0)
-            .add(new THREE.Vector3(0, 2.4, 0));
+            .addScaledVector(tmpRideTan, -4.6 * ridePullback)
+            .addScaledVector(tmpRideSide, 3.0 * ridePullback)
+            .add(new THREE.Vector3(0, 2.4 * ridePullback, 0));
 
           // Keep chase camera safely outside the central LLM Core star
           if (tmpRideCamGoal.length() < CORE_SAFE_RADIUS) {
@@ -1143,17 +1195,24 @@ export async function createPhysicsAndFlight({
         } else {
           // Graceful hover if current step has no active edge
           const fallbackTarget = new THREE.Vector3(0, 0, 0);
-          const fallbackPos = new THREE.Vector3(14.0, 7.5, 22.0);
+          const fallbackPos = new THREE.Vector3(
+            14.0 * ridePullback,
+            7.5 * ridePullback,
+            22.0 * ridePullback,
+          );
           const ease = 1 - Math.exp(-safeDt * 2.8);
           camera.position.lerp(fallbackPos, ease);
           controls.target.lerp(fallbackTarget, ease);
         }
       } else if (camMode === 'overview') {
         const orbitAngle = elapsed * 0.075;
+        const overviewPullback = clamp(portraitPullbackFactor(camera), 1.0, 1.65);
+        const overviewRadius = 44.0 * overviewPullback;
+        const overviewHeight = 18.0 + (overviewPullback - 1.0) * 7.5;
         tmpOverviewPos.set(
-          tmpOverviewTarget.x + Math.sin(orbitAngle) * 44.0,
-          18.0 + Math.sin(elapsed * 0.22) * 2.2,
-          tmpOverviewTarget.z + Math.cos(orbitAngle) * 44.0,
+          tmpOverviewTarget.x + Math.sin(orbitAngle) * overviewRadius,
+          overviewHeight + Math.sin(elapsed * 0.22) * 2.2,
+          tmpOverviewTarget.z + Math.cos(orbitAngle) * overviewRadius,
         );
         const ease = 1 - Math.exp(-safeDt * 2.4);
         camera.position.lerp(tmpOverviewPos, ease);
